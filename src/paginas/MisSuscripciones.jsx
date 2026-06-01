@@ -1,0 +1,129 @@
+import React, { useState, useEffect } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { Plus } from 'lucide-react';
+import TarjetaSuscripcion from '../componentes/suscripciones/TarjetaSuscripcion';
+import FormularioSuscripcion from '../componentes/suscripciones/FormularioSuscripcion';
+import SkeletonSuscripcion from '../componentes/suscripciones/SkeletonSuscripcion';
+import ModalDetallesSuscripcion from '../componentes/suscripciones/ModalDetallesSuscripcion';
+import api from '../servicios/api';
+
+export default function MisSuscripciones() {
+  const [tab, setTab] = useState('activas');
+  const [suscripciones, setSuscripciones] = useState([]);
+  const [cargando, setCargando] = useState(true);
+  const [mostrarFormulario, setMostrarFormulario] = useState(false);
+  const [mascotasForm, setMascotasForm] = useState([]);
+  const [suscripcionDetalle, setSuscripcionDetalle] = useState(null); // ID para el modal
+  const navigate = useNavigate();
+
+  const fetchData = async () => {
+    try {
+      const resSusc = await api.get('/suscripciones/');
+      setSuscripciones(resSusc.data);
+      const resMasc = await api.get('/mascotas/mias');
+      setMascotasForm(resMasc.data);
+    } catch (error) {
+      console.error('Error fetching data', error);
+    } finally {
+      setCargando(false);
+    }
+  };
+
+  useEffect(() => {
+    fetchData();
+  }, []);
+
+  const agregarSuscripcion = async () => {
+    await fetchData();
+    setMostrarFormulario(false);
+  };
+
+  const manejarChat = (id) => navigate(`/chat/${id}`);
+
+  const filtradas = suscripciones.filter(s =>
+    tab === 'activas' ? s.Estado !== 'Finalizada' : s.Estado === 'Finalizada'
+  );
+
+  return (
+    <div className="min-h-screen bg-[var(--color-luna-900)] text-white relative pb-24">
+
+      {/* Header Sticky con Tabs */}
+      <header className="sticky top-0 z-40 bg-[var(--color-luna-900)]/80 backdrop-blur-xl border-b border-white/5 pt-6 px-6">
+        <h1 className="text-2xl font-bold font-['Outfit'] text-[var(--color-luna-100)] mb-4">Servicios</h1>
+
+        <div className="flex gap-2 mb-[-1px]">
+          <button
+            onClick={() => setTab('activas')}
+            className={`px-4 py-3 text-sm font-semibold border-b-2 transition-colors ${tab === 'activas' ? 'border-[var(--color-luna-300)] text-[var(--color-luna-100)]' : 'border-transparent text-white/50'}`}
+          >
+            Activas &amp; Pendientes
+          </button>
+          <button
+            onClick={() => setTab('historial')}
+            className={`px-4 py-3 text-sm font-semibold border-b-2 transition-colors ${tab === 'historial' ? 'border-[var(--color-luna-300)] text-[var(--color-luna-100)]' : 'border-transparent text-white/50'}`}
+          >
+            Historial
+          </button>
+        </div>
+      </header>
+
+      {/* Feed */}
+      <main className="p-5 max-w-lg mx-auto flex flex-col gap-5 mt-2">
+        {cargando ? (
+          <>
+            <SkeletonSuscripcion />
+            <SkeletonSuscripcion />
+          </>
+        ) : filtradas.length === 0 ? (
+          <div className="flex flex-col items-center justify-center text-center mt-12 px-6">
+            <span className="text-6xl mb-4 opacity-50">🦴</span>
+            <h3 className="text-lg font-bold text-white/80 mb-2">Nada por aquí</h3>
+            <p className="text-sm text-white/50">
+              {tab === 'activas'
+                ? 'No tienes servicios activos o pendientes en este momento.'
+                : 'Aún no tienes servicios completados.'}
+            </p>
+          </div>
+        ) : (
+          filtradas.map(s => (
+            <TarjetaSuscripcion
+              key={s.Id || s.id}
+              suscripcion={s}
+              onChatClick={manejarChat}
+              onVerDetalle={(id) => setSuscripcionDetalle(id)}
+            />
+          ))
+        )}
+      </main>
+
+      {/* FAB */}
+      <button
+        onClick={() => setMostrarFormulario(true)}
+        className="fixed bottom-24 right-6 z-40 w-16 h-16 rounded-full bg-[var(--color-luna-300)] text-[var(--color-luna-900)] flex items-center justify-center shadow-[0_0_24px_rgba(84,172,191,0.6)] hover:scale-110 active:scale-95 transition-all"
+      >
+        <Plus size={32} strokeWidth={2.5} />
+      </button>
+
+      {/* Formulario */}
+      {mostrarFormulario && (
+        <FormularioSuscripcion
+          mascotas={mascotasForm}
+          onCerrar={() => setMostrarFormulario(false)}
+          onGuardar={agregarSuscripcion}
+        />
+      )}
+
+      {/* Modal de Detalles */}
+      {suscripcionDetalle && (
+        <ModalDetallesSuscripcion
+          suscripcionId={suscripcionDetalle}
+          onCerrar={() => setSuscripcionDetalle(null)}
+          onIrChat={(id) => {
+            setSuscripcionDetalle(null);
+            manejarChat(id);
+          }}
+        />
+      )}
+    </div>
+  );
+}

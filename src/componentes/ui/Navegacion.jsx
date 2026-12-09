@@ -12,13 +12,13 @@ export default function Navegacion() {
 
   return (
     <div className="fixed bottom-0 w-full z-50 bg-[var(--color-luna-900)]/80 backdrop-blur-xl border-t border-white/5 pb-safe">
-      <nav className="flex justify-around items-center px-2 py-3 max-w-lg mx-auto">
+      <nav className="grid grid-cols-4 items-center px-2 py-1 max-w-lg mx-auto">
         {tabs.map(({ to, label, icon: Icon }) => (
           <NavLink
             key={to}
             to={to}
             className={({ isActive }) => `
-              flex flex-col items-center gap-1.5 p-2 rounded-xl transition-all min-w-[72px]
+              flex flex-col items-center gap-1.5 p-2 rounded-xl transition-all min-w-0
               ${isActive ? 'text-[var(--color-luna-300)]' : 'text-white/40 hover:text-white/70'}
             `}
           >

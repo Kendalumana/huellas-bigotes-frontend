@@ -1,14 +1,17 @@
+import { fotoUrl } from '../servicios/conexion.js';
 import React, { useState, useEffect } from 'react';
 import { User, LogOut, Edit3, CreditCard, Save, X, ChevronRight } from 'lucide-react';
 import { useAuth } from '../contextos/AuthContext';
 import Button from '../componentes/ui/Button';
 import Input from '../componentes/ui/Input';
+import ServiciosCuidador from '../componentes/suscripciones/ServiciosCuidador';
 import api from '../servicios/api';
 
 export default function Perfil() {
-  const { logout, usuario } = useAuth();
+  const { logout, usuario, actualizarUsuario } = useAuth();
   const [editando, setEditando] = useState(false);
   const [cargando, setCargando] = useState(false);
+  const [errorPerfil, setErrorPerfil] = useState('');
   
   const [perfil, setPerfil] = useState({
     nombre: '',
@@ -30,9 +33,10 @@ export default function Perfil() {
         telefono: usuario.telefono || '',
         direccion: usuario.direccion_exacta || usuario.direccion || `${usuario.provincia || ''} ${usuario.canton || ''}`.trim() || '',
         cedula: usuario.cedula || '',
+        foto: usuario.foto_perfil || '',
       };
       setPerfil(datos);
-      setForm(datos);
+      if (!editando) setForm(datos);
     }
   }, [usuario]);
 
@@ -44,19 +48,23 @@ export default function Perfil() {
     const uid = usuario?.id || usuario?.Id;
     if (!uid) return;
     
+    setErrorPerfil('');
     setCargando(true);
     try {
-      await api.put(`/personas/${uid}`, {
-        nombre: form.nombre,
-        correo: form.email,
+      const res = await api.put(`/personas/${uid}`, {
+        nombre_usuario: form.nombre.trim(),
+        correo_electronico: form.email.trim(),
         telefono: form.telefono,
-        direccion: form.direccion
+        direccion_exacta: form.direccion
       });
-      setPerfil({ ...form });
+      const { access_token, ...datos } = res.data;
+      actualizarUsuario(datos, access_token);
+      setPerfil(prev => ({ ...prev, nombre: datos.nombre_usuario, email: datos.correo_electronico, telefono: datos.telefono || '', direccion: datos.direccion_exacta || '' }));
       setEditando(false);
     } catch (error) {
       console.error('Error actualizando perfil', error);
-      alert('Error al guardar el perfil');
+      const detalle = error.response?.data?.detail;
+      setErrorPerfil(typeof detalle === 'string' ? detalle : 'No se pudo guardar. Revisá el usuario, el correo y la conexión.');
     } finally {
       setCargando(false);
     }
@@ -64,9 +72,10 @@ export default function Perfil() {
 
   const subirFoto = async (e) => {
     const file = e.target.files?.[0];
+    e.target.value = '';
     const uid = usuario?.id || usuario?.Id;
     if (!file || !uid) return;
-    
+    setErrorPerfil('');
     setCargando(true);
     const formData = new FormData();
     formData.append('file', file);
@@ -78,9 +87,11 @@ export default function Perfil() {
       // El backend devuelve la URL o la ruta de la imagen
       const urlFoto = res.data.url_imagen || res.data.url || res.data;
       setPerfil(prev => ({ ...prev, foto: urlFoto }));
+      actualizarUsuario({ foto_perfil: urlFoto });
     } catch (error) {
       console.error('Error subiendo foto', error);
-      alert('Error al subir la imagen');
+      const detalle = error.response?.data?.detail;
+      setErrorPerfil(typeof detalle === 'string' ? detalle : 'No se pudo subir la imagen. Revisá el archivo y la conexión.');
     } finally {
       setCargando(false);
     }
@@ -97,7 +108,7 @@ export default function Perfil() {
           <div className="w-24 h-24 rounded-full bg-gradient-to-tr from-[var(--color-luna-500)] to-[var(--color-luna-300)] flex items-center justify-center p-1 mb-4 shadow-[0_0_20px_rgba(84,172,191,0.3)]">
             <div className="w-full h-full rounded-full bg-[var(--color-luna-900)] flex items-center justify-center overflow-hidden">
               {perfil.foto ? (
-                <img src={perfil.foto} alt="Perfil" className="w-full h-full object-cover" />
+                <img src={fotoUrl(perfil.foto)} alt="Perfil" className="w-full h-full object-cover" />
               ) : (
                 <User size={40} className="text-[var(--color-luna-300)]" />
               )}
@@ -105,7 +116,7 @@ export default function Perfil() {
           </div>
           {editando && (
             <label className="absolute bottom-4 right-0 w-8 h-8 bg-[var(--color-luna-300)] rounded-full flex items-center justify-center border-2 border-[var(--color-luna-900)] shadow-lg hover:scale-110 transition cursor-pointer">
-              <input type="file" className="hidden" accept="image/*" onChange={subirFoto} disabled={cargando} />
+              <input type="file" className="hidden" accept="image/jpeg,image/png,image/webp,image/gif" onChange={subirFoto} disabled={cargando} />
               <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--color-luna-900)" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3"/></svg>
             </label>
           )}
@@ -138,7 +149,8 @@ export default function Perfil() {
 
           {editando ? (
             <div className="flex flex-col gap-4 bg-white/5 p-5 rounded-3xl border border-white/10">
-              <Input label="Nombre Completo" name="nombre" value={form.nombre} onChange={manejarEdicion} />
+              {errorPerfil && <p role="alert" className="text-sm text-red-300">{errorPerfil}</p>}
+              <Input label="Nombre de usuario" name="nombre" value={form.nombre} onChange={manejarEdicion} />
               <Input label="Correo Electrónico" type="email" name="email" value={form.email} onChange={manejarEdicion} />
               <Input label="Teléfono" type="tel" name="telefono" value={form.telefono} onChange={manejarEdicion} />
               <div className="flex flex-col gap-1.5 w-full">
@@ -153,7 +165,7 @@ export default function Perfil() {
               </div>
               
               <div className="flex gap-3 mt-2">
-                <Button variant="secondary" onClick={() => setEditando(false)} disabled={cargando} className="!w-1/2 !py-3">
+                <Button variant="secondary" onClick={() => { setForm(perfil); setErrorPerfil(''); setEditando(false); }} disabled={cargando} className="!w-1/2 !py-3">
                   <X size={18} /> Cancelar
                 </Button>
                 <Button variant="primary" onClick={guardarPerfil} disabled={cargando} className="!w-1/2 !py-3">
@@ -182,6 +194,8 @@ export default function Perfil() {
             </div>
           )}
         </section>
+
+        {!editando && usuario?.rol === 'cuidador' && <ServiciosCuidador />}
 
         {/* Sección 2: Configuración (Tarjetas/Proximamente) */}
         {!editando && (

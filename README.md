@@ -1,48 +1,24 @@
-# 🐾 Huellas y Bigotes
+# Huellas y Bigotes: frontend
 
-¡Hola, amor! ❤️ Este es el manual paso a paso para encender nuestra página. 
-El proyecto está dividido en dos partes que deben funcionar al mismo tiempo: el **Backend** (el cerebro que guarda los datos) y el **Frontend** (la página visual que tú ves).
+Aplicación React, Vite e Ionic para gestionar mascotas, solicitudes y conversaciones. Necesita el backend de FastAPI en ejecución.
 
-Sigue estos pasos en orden para encender todo:
+## Contexto del proyecto
 
----
+La carpeta personal [contexto_personal](../contexto_personal/) contiene la [guía para agentes](../contexto_personal/AGENTS.md), el [contexto técnico](../contexto_personal/CONTEXTO.md), los [requerimientos](../contexto_personal/REQUERIMIENTOS.md) y las [decisiones](../contexto_personal/DECISIONES.md). Está fuera de este repositorio: al clonar solo el frontend, hay que obtenerla por separado.
 
-## 🧠 Paso 1: Encender el Backend (Base de Datos)
+## Iniciar en Windows
 
-1. Abre Visual Studio Code y abre una **Terminal nueva**.
-2. Asegúrate de estar dentro de la carpeta del backend escribiendo este comando (si ya estás ahí, sáltate este paso):
-   ```bash
-   cd huellas-bigotes-backend
-Enciende el entorno virtual (esto carga las herramientas de Python):
+En una terminal desde `huellas-bigotes-backend`:
 
-Bash
-.\venv\Scripts\activate
-(Sabrás que funcionó si ves un (venv) verde al inicio de la línea).
+```powershell
+.\venv\Scripts\python.exe -m uvicorn app.main:app --reload --port 8000
+```
 
-Arranca el servidor con este comando:
+En otra terminal desde `huellas-bigotes-frontend`:
 
-Bash
-uvicorn main:app --reload
-¡Listo! El backend está corriendo. Puedes ver el panel de control (Swagger) abriendo este enlace en tu navegador:
-👉 https://www.google.com/search?q=http://127.0.0.1:8000/docs
-
-🎨 Paso 2: Encender el Frontend (La Página Visual)
-Importante: Deja la terminal del backend corriendo. No la cierres. Abre una segunda terminal en Visual Studio Code (puedes darle al botón de +).
-
-Entra a la carpeta del frontend escribiendo esto:
-
-Bash
-cd huellas-bigotes-frontend
-(Solo la primera vez o si hay errores) Instala las librerías necesarias:
-
-Bash
+```powershell
 npm install
-Arranca la página web con este comando:
-
-Bash
 npm run dev
-Te aparecerá un enlace en la terminal. Dale Ctrl + Clic o ábrelo manualmente en tu navegador:
-👉 http://localhost:5173/
+```
 
-🛑 Cómo apagar todo
-Cuando termines de trabajar, ve a cada una de las dos terminales, haz clic adentro y presiona Ctrl + C
+Abre la dirección que indique Vite. Para verificar la compilación ejecuta `npm run build`. Si el backend aún no está instalado, consulta su README. Para Android consulta [ANDROID.md](ANDROID.md).

@@ -1,5 +1,5 @@
 import React, { useState, useRef } from 'react';
-import { X, PawPrint, Upload, CheckCircle } from 'lucide-react';
+import { X, PawPrint, Upload } from 'lucide-react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import * as z from 'zod';
@@ -17,11 +17,13 @@ const esquemaMascota = z.object({
 
 const ESPECIES = ['Perro', 'Gato', 'Conejo', 'Ave', 'Otro'];
 
-export default function FormularioMascota({ onCerrar, onGuardar }) {
+export default function FormularioMascota({ onCerrar, onGuardar, mascota = null }) {
   const [fotoArchivo, setFotoArchivo] = useState(null);
   const [cargando, setCargando] = useState(false);
-  const [toast, setToast] = useState(null);
+  const [errorGuardado, setErrorGuardado] = useState('');
   const inputFotoRef = useRef(null);
+  const mascotaGuardadaRef = useRef(mascota);
+  const huboGuardadoRef = useRef(false);
 
   const {
     register,
@@ -32,12 +34,12 @@ export default function FormularioMascota({ onCerrar, onGuardar }) {
   } = useForm({
     resolver: zodResolver(esquemaMascota),
     defaultValues: {
-      Nombre: '',
-      Edad: '',
-      Peso: '',
-      Especie: 'Perro',
-      Raza: '',
-      Descripcion: '',
+      Nombre: mascota?.nombre ?? mascota?.Nombre ?? '',
+      Edad: mascota?.edad ?? mascota?.Edad ?? '',
+      Peso: mascota?.peso ?? mascota?.Peso ?? '',
+      Especie: mascota?.especie ?? mascota?.Especie ?? 'Perro',
+      Raza: mascota?.raza ?? mascota?.Raza ?? '',
+      Descripcion: mascota?.descripcion ?? mascota?.Descripcion ?? '',
     },
   });
 
@@ -52,18 +54,26 @@ export default function FormularioMascota({ onCerrar, onGuardar }) {
   const manejarEnvio = async (data) => {
     if (cargando) return;
     setCargando(true);
+    setErrorGuardado('');
+    let datosGuardados = false;
     try {
-      const res = await api.post('/mascotas/', {
+      const datos = {
         nombre: data.Nombre,
         edad: data.Edad,
         peso: data.Peso,
         especie: data.Especie,
         raza: data.Raza,
-        descripcion: data.Descripcion,
-        url_imagen: ''
-      });
+        descripcion: data.Descripcion || '',
+      };
+      const guardada = mascotaGuardadaRef.current;
+      const res = guardada
+        ? await api.put(`/mascotas/${guardada.id || guardada.Id}`, datos)
+        : await api.post('/mascotas/', datos);
 
       let mascotaCreada = res.data;
+      datosGuardados = true;
+      mascotaGuardadaRef.current = mascotaCreada;
+      huboGuardadoRef.current = true;
       const mascotaId = mascotaCreada.Id || mascotaCreada.id;
 
       if (fotoArchivo && mascotaId) {
@@ -78,31 +88,21 @@ export default function FormularioMascota({ onCerrar, onGuardar }) {
       setFotoArchivo(null);
       if (inputFotoRef.current) inputFotoRef.current.value = '';
 
-      setToast('¡Mascota guardada exitosamente!');
-      setTimeout(() => {
-        setToast(null);
-        onGuardar(mascotaCreada);
-      }, 1500);
+      onGuardar(mascotaCreada);
 
     } catch (error) {
       console.error('Error al guardar la mascota', error);
-      const msg = error?.response?.data?.detail || 'Error al guardar la mascota';
-      alert(msg);
+      const detalle = error?.response?.data?.detail;
+      const mensaje = typeof detalle === 'string' ? detalle : 'Revisá los datos y la conexión e intentá de nuevo.';
+      setErrorGuardado(datosGuardados ? `Los datos de la mascota se guardaron, pero no se pudo subir la foto. ${mensaje}` : mensaje);
     } finally {
       setCargando(false);
     }
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/60 backdrop-blur-sm">
-      <div className="w-full max-w-lg bg-[#021c36] border border-white/10 rounded-t-3xl sm:rounded-3xl shadow-2xl max-h-[90vh] flex flex-col overflow-hidden">
-
-        {toast && (
-          <div className="absolute top-6 left-1/2 -translate-x-1/2 z-50 flex items-center gap-2 px-5 py-3 rounded-2xl bg-emerald-500/90 backdrop-blur text-white font-semibold shadow-xl animate-bounce">
-            <CheckCircle size={18} />
-            {toast}
-          </div>
-        )}
+    <div className="fixed inset-0 z-[100] flex items-end sm:items-center justify-center bg-black/60 backdrop-blur-sm">
+      <div className="w-full max-w-lg bg-[#021c36] border border-white/10 rounded-t-3xl sm:rounded-3xl shadow-2xl max-h-[90dvh] flex flex-col overflow-hidden">
 
         <div className="flex justify-between items-center px-6 pt-6 pb-4 border-b border-white/10">
           <div className="flex items-center gap-3">
@@ -110,18 +110,20 @@ export default function FormularioMascota({ onCerrar, onGuardar }) {
               <PawPrint size={20} className="text-[var(--color-luna-300)]" />
             </div>
             <h2 className="text-xl font-bold font-['Outfit'] text-[var(--color-luna-100)]">
-              Nueva Mascota
+              {mascota ? 'Editar mascota' : 'Nueva mascota'}
             </h2>
           </div>
           <button
-            onClick={onCerrar}
+            onClick={() => huboGuardadoRef.current ? onGuardar(mascotaGuardadaRef.current) : onCerrar()}
+            disabled={cargando}
             className="p-2 rounded-full bg-white/5 hover:bg-white/10 text-[var(--color-luna-300)] transition"
           >
             <X size={20} />
           </button>
         </div>
 
-        <form onSubmit={handleSubmit(manejarEnvio)} className="overflow-y-auto flex-1 p-6 flex flex-col gap-5">
+        <form id="formulario-mascota" onSubmit={handleSubmit(manejarEnvio)} className="overflow-y-auto flex-1 min-h-0 p-6 flex flex-col gap-5">
+          {errorGuardado && <p role="alert" className="rounded-xl bg-red-500/10 p-3 text-sm text-red-300">{errorGuardado}</p>}
           <Input
             label="Nombre"
             placeholder="Ej: Luna"
@@ -163,6 +165,7 @@ export default function FormularioMascota({ onCerrar, onGuardar }) {
             <Input
               label="Edad (años)"
               type="number"
+              step="any"
               placeholder="Ej: 3"
               error={errors.Edad?.message}
               {...register('Edad')}
@@ -170,6 +173,7 @@ export default function FormularioMascota({ onCerrar, onGuardar }) {
             <Input
               label="Peso (kg)"
               type="number"
+              step="any"
               placeholder="Ej: 12.5"
               error={errors.Peso?.message}
               {...register('Peso')}
@@ -193,22 +197,26 @@ export default function FormularioMascota({ onCerrar, onGuardar }) {
               Foto principal
             </label>
             <label className={`border-2 ${fotoArchivo ? 'border-[var(--color-luna-300)]' : 'border-dashed border-white/10'} rounded-2xl p-6 flex flex-col items-center gap-3 hover:border-[var(--color-luna-300)] transition cursor-pointer`}>
-              <input ref={inputFotoRef} type="file" className="hidden" accept="image/*" onChange={manejarArchivo} disabled={cargando} />
+              <input ref={inputFotoRef} type="file" className="hidden" accept="image/jpeg,image/png,image/webp,image/gif" onChange={manejarArchivo} disabled={cargando} />
               <Upload size={28} className={`text-[var(--color-luna-300)] ${fotoArchivo ? 'opacity-100' : 'opacity-60'}`} />
               <p className="text-sm text-white/40 text-center">
                 {fotoArchivo ? fotoArchivo.name : 'Toca para seleccionar una foto'}
               </p>
+              <p className="text-xs text-white/40 text-center">JPG, PNG, WebP o GIF, máximo 5 MB.</p>
             </label>
           </div>
 
+        </form>
+        <div className="shrink-0 border-t border-white/10 bg-[#021c36] p-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
           <button
             type="submit"
+            form="formulario-mascota"
             disabled={cargando}
-            className="mt-2 w-full py-4 rounded-2xl font-semibold font-['Outfit'] text-[var(--color-luna-900)] bg-[var(--color-luna-300)] shadow-[0_0_20px_rgba(84,172,191,0.4)] hover:bg-[var(--color-luna-100)] transition disabled:opacity-60 disabled:cursor-not-allowed"
+            className="w-full py-4 rounded-2xl font-semibold font-['Outfit'] text-[var(--color-luna-900)] bg-[var(--color-luna-300)] shadow-[0_0_20px_rgba(84,172,191,0.4)] hover:bg-[var(--color-luna-100)] transition disabled:opacity-60 disabled:cursor-not-allowed"
           >
-            {cargando ? 'Guardando...' : 'Guardar Mascota'}
+            {cargando ? 'Guardando...' : 'Guardar mascota'}
           </button>
-        </form>
+        </div>
       </div>
     </div>
   );

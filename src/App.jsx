@@ -26,12 +26,25 @@ function SplashScreen() {
   );
 }
 
+function ErrorConexion({ mensaje, reintentar, salir }) {
+  return <div className="min-h-screen bg-[var(--color-luna-900)] text-white flex items-center justify-center p-6">
+    <div role="alert" className="max-w-sm text-center space-y-4">
+      <p>{mensaje}</p>
+      <div className="flex justify-center gap-4">
+        <button onClick={reintentar} className="rounded-xl bg-[var(--color-luna-300)] px-4 py-2 font-bold text-[var(--color-luna-900)]">Reintentar</button>
+        <button onClick={salir} className="rounded-xl bg-white/10 px-4 py-2">Cerrar sesión</button>
+      </div>
+    </div>
+  </div>;
+}
+
 
 // Layout para Rutas Protegidas (incluye NavBar)
 function LayoutProtegido() {
-  const { token, cargandoAuth } = useAuth();
+  const { token, cargandoAuth, errorAuth, reintentarAuth, logout } = useAuth();
   
   if (cargandoAuth) return <SplashScreen />;
+  if (errorAuth) return <ErrorConexion mensaje={errorAuth} reintentar={reintentarAuth} salir={logout} />;
   
   if (!token) {
     return <Navigate to="/login" replace />;
@@ -46,17 +59,23 @@ function LayoutProtegido() {
 }
 
 // Componente para proteger rutas sueltas (sin NavBar)
-function RutaProtegida({ children }) {
-  const { token, cargandoAuth } = useAuth();
+function RutaProtegida({ children, soloAdmin = false }) {
+  const { token, usuario, cargandoAuth, errorAuth, reintentarAuth, logout } = useAuth();
   if (cargandoAuth) return <SplashScreen />;
+  if (errorAuth) return <ErrorConexion mensaje={errorAuth} reintentar={reintentarAuth} salir={logout} />;
   if (!token) return <Navigate to="/login" replace />;
+  if (soloAdmin && !usuario) return <SplashScreen />;
+  if (soloAdmin && (usuario.rol || usuario.Rol || '').toLowerCase() !== 'admin') {
+    return <Navigate to="/mis-mascotas" replace />;
+  }
   return children;
 }
 
 // Componente para evitar que usuarios logueados vean el login
 function RutaPublica({ children }) {
-  const { token, usuario, cargandoAuth } = useAuth();
+  const { token, usuario, cargandoAuth, errorAuth, reintentarAuth, logout } = useAuth();
   if (cargandoAuth) return <SplashScreen />;
+  if (errorAuth) return <ErrorConexion mensaje={errorAuth} reintentar={reintentarAuth} salir={logout} />;
   if (token) {
     if (usuario?.rol?.toLowerCase() === 'admin' || usuario?.Rol?.toLowerCase() === 'admin') {
       return <Navigate to="/admin" replace />;
@@ -86,7 +105,7 @@ export default function App() {
             
             {/* Rutas Protegidas sin NavBar (Full Screen) */}
             <Route path="/chat/:id" element={<RutaProtegida><Chat /></RutaProtegida>} />
-            <Route path="/admin" element={<RutaProtegida><AdminDashboard /></RutaProtegida>} />
+            <Route path="/admin" element={<RutaProtegida soloAdmin><AdminDashboard /></RutaProtegida>} />
 
             {/* Redirección por defecto */}
             <Route path="*" element={<Navigate to="/login" replace />} />

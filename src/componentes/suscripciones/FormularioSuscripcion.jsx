@@ -1,3 +1,5 @@
+import { fotoUrl } from '../../servicios/conexion.js';
+import FotoMascota from '../mascotas/FotoMascota';
 import React, { useState, useEffect } from 'react';
 import { X, CheckCircle2, Calendar } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
@@ -39,6 +41,13 @@ export default function FormularioSuscripcion({ mascotas = [], onCerrar, onGuard
   const [cuidadores, setCuidadores] = useState([]);
   const [cuidadorSel, setCuidadorSel] = useState('');
   const [servicioSel, setServicioSel] = useState('');
+  const [tarifas, setTarifas] = useState([]);
+  const [cotizacion, setCotizacion] = useState(null);
+  const [errorCotizacion, setErrorCotizacion] = useState('');
+  const [errorSolicitud, setErrorSolicitud] = useState('');
+  const [errorCuidadores, setErrorCuidadores] = useState('');
+  const [errorTarifas, setErrorTarifas] = useState('');
+  const [cotizando, setCotizando] = useState(false);
   const [mascotaSel, setMascotaSel] = useState('');
   const [frecuencia, setFrecuencia] = useState('');
   const [fechaInicio, setFechaInicio] = useState(defaultFechaInicio());
@@ -49,10 +58,7 @@ export default function FormularioSuscripcion({ mascotas = [], onCerrar, onGuard
   const navigate = useNavigate();
   const { usuario } = useAuth();
   
-  // Determinar el rol opuesto al mío
-  const miRol = usuario?.rol || usuario?.Rol || 'dueno';
-  const rolBuscado = miRol === 'cuidador' ? 'dueno' : 'cuidador';
-  const etiquetaOtraParte = miRol === 'cuidador' ? 'dueño' : 'cuidador';
+  const etiquetaOtraParte = 'cuidador';
 
   useEffect(() => {
     const cargarCuidadores = async () => {
@@ -61,24 +67,42 @@ export default function FormularioSuscripcion({ mascotas = [], onCerrar, onGuard
         // Traemos todos para evitar que quede vacío, 
         // o traemos el rol buscado si hay filtro estricto.
         // Para pruebas, traemos todos y filtramos a los que no sean yo
-        const res = await api.get(`/personas/?rol=Admin`);
+        const res = await api.get('/personas/');
         const todos = res.data || [];
         const filtrados = todos.filter(p => (p.Id || p.id) !== (usuario?.id || usuario?.Id));
         setCuidadores(filtrados);
       } catch (error) {
         console.error(`Error obteniendo ${etiquetaOtraParte}s:`, error);
         setCuidadores([]);
+        setErrorCuidadores('No se pudieron cargar los cuidadores. Cerrá el formulario y volvé a intentarlo.');
       } finally {
         setCargandoCuidadores(false);
       }
     };
     cargarCuidadores();
+    api.get('/tarifas/').then(res => setTarifas(res.data)).catch(() => setErrorTarifas('No se pudieron cargar las tarifas. Cerrá el formulario y volvé a intentarlo.'));
   }, []);
+
+  useEffect(() => {
+    if (step !== 5) return;
+    let activo = true;
+    setCotizacion(null);
+    setErrorCotizacion('');
+    setCotizando(true);
+    api.post('/tarifas/cotizar', {
+      servicio: servicioSel,
+      fecha_inicio: new Date(fechaInicio).toISOString(),
+      fecha_fin: new Date(fechaFin).toISOString(),
+    }).then(res => { if (activo) setCotizacion(res.data.precio); })
+      .catch(error => { if (activo) setErrorCotizacion(error.response?.data?.detail || 'No se pudo obtener el precio.'); })
+      .finally(() => { if (activo) setCotizando(false); });
+    return () => { activo = false; };
+  }, [step, servicioSel, fechaInicio, fechaFin]);
 
   const avanzar = () => setStep(s => Math.min(s + 1, 5));
   const retroceder = () => setStep(s => Math.max(s - 1, 1));
 
-  // Validar que fecha_fin >= fecha_inicio
+  // La fecha y hora final deben ser posteriores a las de inicio.
   const validarFechas = () => {
     const ini = new Date(fechaInicio);
     const fin = new Date(fechaFin);
@@ -86,7 +110,7 @@ export default function FormularioSuscripcion({ mascotas = [], onCerrar, onGuard
       setErrorFecha('Por favor completa ambas fechas.');
       return false;
     }
-    if (fin <= ini) {
+    if (Number.isNaN(ini.getTime()) || Number.isNaN(fin.getTime()) || fin <= ini) {
       setErrorFecha('La fecha de fin debe ser posterior a la de inicio.');
       return false;
     }
@@ -95,7 +119,8 @@ export default function FormularioSuscripcion({ mascotas = [], onCerrar, onGuard
   };
 
   const confirmar = async () => {
-    if (!validarFechas()) return;
+    if (!validarFechas() || cotizacion === null) return;
+    setErrorSolicitud('');
     setCargando(true);
     try {
       const payload = {
@@ -103,7 +128,8 @@ export default function FormularioSuscripcion({ mascotas = [], onCerrar, onGuard
         cuidador_id: cuidadorSel,
         fecha_inicio: new Date(fechaInicio).toISOString(),
         fecha_fin:    new Date(fechaFin).toISOString(),
-        precio:       150.00,
+        servicio:     servicioSel,
+        precio_confirmado: cotizacion,
         notas:        `Contratación de ${servicioSel}.`,
         auto_aprobar: false,
       };
@@ -116,7 +142,9 @@ export default function FormularioSuscripcion({ mascotas = [], onCerrar, onGuard
       // No navegamos al chat porque la solicitud queda como 'pendiente'
     } catch (error) {
       console.error('Error al crear suscripción', error);
-      alert('Error al crear la solicitud de servicio.');
+      const detalle = error.response?.data?.detail;
+      if (error.response?.status === 409) { setCotizacion(null); setErrorCotizacion('El precio cambió. Volvé al paso anterior y revisá la cotización.'); }
+      else setErrorSolicitud(typeof detalle === 'string' ? detalle : 'No se pudo crear la solicitud. Revisá la conexión e intentá de nuevo.');
     } finally {
       setCargando(false);
     }
@@ -124,7 +152,7 @@ export default function FormularioSuscripcion({ mascotas = [], onCerrar, onGuard
 
   const puedeAvanzar = () => {
     if (step === 1) return cuidadorSel !== '';
-    if (step === 2) return servicioSel !== '';
+    if (step === 2) return serviciosDisponibles.some(s => s.id === servicioSel);
     if (step === 3) return mascotaSel !== '';
     if (step === 4) return !!fechaInicio && !!fechaFin && !errorFecha;
     return true;
@@ -132,9 +160,8 @@ export default function FormularioSuscripcion({ mascotas = [], onCerrar, onGuard
 
   const cuidadorSeleccionado = cuidadores.find(c => (c.id || c.Id) === cuidadorSel);
   const serviciosDelCuidadorString = cuidadorSeleccionado?.ServiciosOfrecidos || cuidadorSeleccionado?.servicios_ofrecidos || '';
-  const serviciosDisponibles = serviciosDelCuidadorString
-    ? TODOS_LOS_SERVICIOS.filter(s => serviciosDelCuidadorString.includes(s.id))
-    : TODOS_LOS_SERVICIOS.slice(0, 2);
+  const ofrecidos = serviciosDelCuidadorString.split(',').map(s => s.trim()).filter(Boolean);
+  const serviciosDisponibles = TODOS_LOS_SERVICIOS.filter(s => ofrecidos.includes(s.id) && tarifas.some(t => t.servicio === s.id && t.activo));
 
   // Títulos por paso
   const titulos = ['', `Elige un ${etiquetaOtraParte}`, 'Elige un servicio', 'Detalles del servicio', 'Fechas del servicio', 'Confirmar Solicitud'];
@@ -173,6 +200,8 @@ export default function FormularioSuscripcion({ mascotas = [], onCerrar, onGuard
             <div className="flex flex-col gap-4 animate-in fade-in slide-in-from-right-4 duration-300">
               {cargandoCuidadores ? (
                 <div className="text-center p-4 text-white/50">Cargando {etiquetaOtraParte}s disponibles...</div>
+              ) : errorCuidadores ? (
+                <div role="alert" className="text-red-300 text-sm">{errorCuidadores}</div>
               ) : cuidadores.length === 0 ? (
                 <div className="text-center p-4 text-white/50 bg-white/5 rounded-xl border border-white/10">No hay {etiquetaOtraParte}s disponibles en este momento.</div>
               ) : (
@@ -183,7 +212,7 @@ export default function FormularioSuscripcion({ mascotas = [], onCerrar, onGuard
                   return (
                     <button
                       key={cid}
-                      onClick={() => setCuidadorSel(cid)}
+                      onClick={() => { setCuidadorSel(cid); setServicioSel(''); }}
                       className={`flex items-center gap-4 p-4 rounded-2xl border transition-all duration-200 text-left
                         ${cuidadorSel === cid
                           ? 'bg-[var(--color-luna-300)]/20 border-[var(--color-luna-300)] shadow-[0_0_15px_rgba(84,172,191,0.2)]'
@@ -191,7 +220,7 @@ export default function FormularioSuscripcion({ mascotas = [], onCerrar, onGuard
                         }`}
                     >
                       {imagen ? (
-                        <img src={imagen} alt={nombre} className="w-12 h-12 rounded-full object-cover border border-white/10" />
+                        <img src={fotoUrl(imagen)} alt={nombre} className="w-12 h-12 rounded-full object-cover border border-white/10" />
                       ) : (
                         <div className="w-12 h-12 rounded-full bg-[var(--color-luna-700)] flex items-center justify-center text-xl font-bold border border-white/10">
                           {nombre[0]}
@@ -199,7 +228,7 @@ export default function FormularioSuscripcion({ mascotas = [], onCerrar, onGuard
                       )}
                       <div>
                         <h3 className="font-semibold text-white">{nombre}</h3>
-                        <p className="text-xs text-white/60">Cuidador verificado</p>
+                        <p className="text-xs text-white/60">{cuidador.servicios_ofrecidos || 'Sin servicios seleccionados'}</p>
                       </div>
                     </button>
                   );
@@ -211,9 +240,9 @@ export default function FormularioSuscripcion({ mascotas = [], onCerrar, onGuard
           {/* ── PASO 2: Elegir Servicio ── */}
           {step === 2 && (
             <div className="grid grid-cols-2 gap-4 animate-in fade-in slide-in-from-right-4 duration-300">
-              {serviciosDisponibles.length === 0 ? (
+              {errorTarifas ? <div role="alert" className="col-span-2 text-red-300 text-sm">{errorTarifas}</div> : serviciosDisponibles.length === 0 ? (
                 <div className="col-span-2 text-center p-4 text-white/50 bg-white/5 rounded-xl border border-white/10">
-                  Este usuario no tiene servicios disponibles actualmente.
+                  Este cuidador no tiene servicios disponibles. Puede que aún no haya tarifas habilitadas o que no haya seleccionado servicios en su perfil.
                 </div>
               ) : (
                 serviciosDisponibles.map(srv => (
@@ -262,7 +291,7 @@ export default function FormularioSuscripcion({ mascotas = [], onCerrar, onGuard
                               : 'bg-white/5 border-white/5 hover:bg-white/10 hover:border-white/20 hover:scale-105'}`}
                         >
                           {petImagen ? (
-                            <img src={petImagen} alt={petNombre} className="w-20 h-20 rounded-full object-cover shadow-lg border-2 border-white/10" />
+                                <FotoMascota mascotaId={m.id ?? m.Id} imagen={petImagen} alt={petNombre} className="w-20 h-20 rounded-full object-cover shadow-lg border-2 border-white/10" />
                           ) : (
                             <div className="w-20 h-20 rounded-full bg-[var(--color-luna-700)] flex items-center justify-center text-4xl shadow-lg border-2 border-white/10">🐾</div>
                           )}
@@ -346,10 +375,18 @@ export default function FormularioSuscripcion({ mascotas = [], onCerrar, onGuard
                       </span>
                     </p>
                     {(() => {
-                      const hrs = Math.round((new Date(fechaFin) - new Date(fechaInicio)) / 3600000);
+                      const totalMinutos = Math.round((new Date(fechaFin) - new Date(fechaInicio)) / 60000);
+                      if (!Number.isFinite(totalMinutos) || totalMinutos <= 0) return null;
+                      const dias = Math.floor(totalMinutos / 1440);
+                      const horas = Math.floor((totalMinutos % 1440) / 60);
+                      const minutos = totalMinutos % 60;
+                      const partes = [];
+                      if (dias) partes.push(`${dias} ${dias === 1 ? 'día' : 'días'}`);
+                      if (horas) partes.push(`${horas} ${horas === 1 ? 'hora' : 'horas'}`);
+                      if (minutos) partes.push(`${minutos} ${minutos === 1 ? 'minuto' : 'minutos'}`);
                       return (
                         <p className="text-white/60 text-xs mt-1">
-                          Duración aproximada: {hrs < 24 ? `${hrs} hora(s)` : `${Math.ceil(hrs / 24)} día(s)`}
+                          Duración: {partes.join(' y ')}
                         </p>
                       );
                     })()}
@@ -362,6 +399,7 @@ export default function FormularioSuscripcion({ mascotas = [], onCerrar, onGuard
           {/* ── PASO 5: Confirmación ── */}
           {step === 5 && (
             <div className="flex flex-col items-center text-center gap-6 animate-in fade-in slide-in-from-right-4 duration-300 mt-4">
+              {errorSolicitud && <p role="alert" className="rounded-xl bg-red-500/10 p-3 text-sm text-red-300">{errorSolicitud}</p>}
               <div className="w-24 h-24 rounded-full bg-[var(--color-luna-300)]/20 flex items-center justify-center relative">
                 <span className="text-5xl">{TODOS_LOS_SERVICIOS.find(s => s.id === servicioSel)?.icon}</span>
                 <CheckCircle2 size={32} className="text-emerald-400 bg-[var(--color-luna-900)] rounded-full absolute -bottom-2 -right-2 border-4 border-[var(--color-luna-900)]" />
@@ -380,6 +418,7 @@ export default function FormularioSuscripcion({ mascotas = [], onCerrar, onGuard
                   Inicio: {new Date(fechaInicio).toLocaleString('es-ES', { dateStyle: 'medium', timeStyle: 'short' })}<br />
                   Fin: {new Date(fechaFin).toLocaleString('es-ES', { dateStyle: 'medium', timeStyle: 'short' })}
                 </p>
+                <p className="mt-3 font-bold text-white">{cotizando ? 'Calculando precio...' : cotizacion !== null ? `Precio total: ₡${Number(cotizacion).toLocaleString('es-CR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : errorCotizacion}</p>
               </div>
               <div className="bg-amber-400/10 border border-amber-400/20 text-amber-200 text-xs p-4 rounded-2xl mx-2 text-left">
                 <strong>Importante:</strong> La solicitud entrará en estado "Pendiente" hasta que el cuidador la confirme. No se realizarán cobros aún.
@@ -408,7 +447,7 @@ export default function FormularioSuscripcion({ mascotas = [], onCerrar, onGuard
               Siguiente
             </Button>
           ) : (
-            <Button variant="primary" onClick={confirmar} disabled={cargando} className="!w-2/3">
+            <Button variant="primary" onClick={confirmar} disabled={cargando || cotizando || cotizacion === null} className="!w-2/3">
               {cargando ? 'Enviando...' : 'Confirmar Solicitud'}
             </Button>
           )}

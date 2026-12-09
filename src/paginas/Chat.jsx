@@ -1,8 +1,25 @@
+import { socketUrl, fotoUrl } from '../servicios/conexion.js';
+import { conectarChat } from '../servicios/conectarChat.js';
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { ChevronLeft, Send, Image as ImageIcon, MoreVertical, Check, CheckCheck } from 'lucide-react';
 import api from '../servicios/api';
 import { useAuth } from '../contextos/AuthContext';
+
+function ImagenChat({ id }) {
+  const [url, setUrl] = useState('');
+  useEffect(() => {
+    let activa = true;
+    let temporal;
+    api.get(`/mensajes/${id}/imagen`, { responseType: 'blob' }).then(res => {
+      if (!activa) return;
+      temporal = URL.createObjectURL(res.data);
+      setUrl(temporal);
+    }).catch(() => {});
+    return () => { activa = false; if (temporal) URL.revokeObjectURL(temporal); };
+  }, [id]);
+  return url ? <img src={url} alt="Imagen compartida" className="max-w-full max-h-72 rounded-lg" /> : <span>Imagen no disponible o cargando...</span>;
+}
 
 // ─── Componente de íconos de estado de mensaje ─────────────────────────────
 function EstadoMensaje({ leido }) {
@@ -17,15 +34,42 @@ export default function Chat() {
   const navigate = useNavigate();
   const { usuario } = useAuth();
   const miId = usuario?.id || usuario?.Id;
-  const miRol = usuario?.rol || usuario?.Rol || 'dueño'; // 'cuidador' | 'dueño'
 
   const [mensajes, setMensajes] = useState([]);
+  const [enviando, setEnviando] = useState(false);
+  const [errorEnvio, setErrorEnvio] = useState('');
+  const [errorHistorial, setErrorHistorial] = useState('');
+  const [estadoConexion, setEstadoConexion] = useState('conectando');
   const [nuevoMensaje, setNuevoMensaje] = useState('');
-  const [otroUsuarioOnline, setOtroUsuarioOnline] = useState(false);
   const [suscripcion, setSuscripcion] = useState(null);
   const [otroUsuario, setOtroUsuario] = useState(null); // datos del interlocutor
+  const [estadoOtro, setEstadoOtro] = useState(null);
   const mensajesFinRef = useRef(null);
-  const ws = useRef(null);
+  const imagenRef = useRef(null);
+
+  const enviarImagen = async (e) => {
+    const archivo = e.target.files?.[0];
+    if (!archivo) return;
+    e.target.value = '';
+    if (archivo.size > 5 * 1024 * 1024) {
+      setErrorEnvio('La imagen no puede superar 5 MB.');
+      return;
+    }
+    setEnviando(true);
+    setErrorEnvio('');
+    try {
+      const datos = new FormData();
+      datos.append('suscripcion_id', id);
+      datos.append('file', archivo);
+      const { data } = await api.post('/mensajes/imagen', datos, { headers: { 'Content-Type': 'multipart/form-data' } });
+      setMensajes(prev => prev.some(m => m.id === data.id) ? prev : [...prev, {
+        id: data.id, texto: data.contenido, remitente: 'yo', leido: data.leido,
+        hora: new Date(data.fecha_envio).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+      }]);
+    } catch (error) {
+      setErrorEnvio(typeof error.response?.data?.detail === 'string' ? error.response.data.detail : 'No se pudo enviar la imagen.');
+    } finally { setEnviando(false); }
+  };
 
   // Auto-scroll al último mensaje
   const scrollToBottom = () => {
@@ -49,38 +93,31 @@ export default function Chat() {
         console.warn('No se pudo marcar como leído el mensaje', m.id, err);
       }
     }
-    if (noLeidos.length > 0) {
-      setMensajes(prev =>
-        prev.map(m =>
-          noLeidos.find(nl => nl.id === m.id) ? { ...m, leido: true } : m
-        )
-      );
-    }
   }, []);
 
   // ── Cargar suscripción, determinar interlocutor y obtener su estado ───────
   useEffect(() => {
+    let vigente = true;
+    setOtroUsuario(null);
+    setSuscripcion(null);
     const fetchDatos = async () => {
       try {
         const resSusc = await api.get(`/suscripciones/${id}`);
+        if (!vigente) return;
         const susc = resSusc.data;
         setSuscripcion(susc);
 
-        // Determinar quién es el "otro" según mi rol
+        // Determinar al interlocutor según los participantes de la solicitud.
         const cuidadorId = susc.CuidadorId || susc.cuidador_id;
         const dueñoId    = susc.DuenoId    || susc.dueno_id || susc.PersonaId || susc.persona_id;
 
-        // Si soy cuidador → muestro datos del dueño; si soy dueño → muestro cuidador
-        const esSoyCuidador = (miId === cuidadorId) || miRol === 'cuidador';
-        const otroId = esSoyCuidador ? dueñoId : cuidadorId;
+        const otroId = miId === cuidadorId ? dueñoId : miId === dueñoId ? cuidadorId : null;
 
         if (otroId) {
           try {
             const resOtro = await api.get(`/personas/${otroId}`);
-            setOtroUsuario(resOtro.data);
+            if (vigente) setOtroUsuario(resOtro.data);
 
-            const resEstado = await api.get(`/personas/${otroId}/estado`);
-            setOtroUsuarioOnline(resEstado.data.en_linea || resEstado.data.enLinea || false);
           } catch (errOtro) {
             console.error('Error obteniendo datos del interlocutor', errOtro);
           }
@@ -91,24 +128,37 @@ export default function Chat() {
     };
 
     fetchDatos();
-    const interval = setInterval(async () => {
+    return () => { vigente = false; };
+  }, [id, miId]);
+
+  const otroId = otroUsuario?.id ?? otroUsuario?.Id;
+  useEffect(() => {
+    if (!otroId) return;
+    let activo = true;
+    let consulta = 0;
+    const consultar = async () => {
+      const numero = ++consulta;
       try {
-        const susc = suscripcion;
-        const cuidadorId = susc?.CuidadorId || susc?.cuidador_id;
-        const dueñoId    = susc?.DuenoId    || susc?.dueno_id || susc?.PersonaId || susc?.persona_id;
-        const esSoyCuidador = (miId === cuidadorId) || miRol === 'cuidador';
-        const otroId = esSoyCuidador ? dueñoId : cuidadorId;
-        if (otroId) {
-          const resEstado = await api.get(`/personas/${otroId}/estado`);
-          setOtroUsuarioOnline(resEstado.data.en_linea || resEstado.data.enLinea || false);
-        }
-      } catch (_) {}
-    }, 30000);
-    return () => clearInterval(interval);
-  }, [id, miId, miRol]);
+        const { data } = await api.get(`/personas/${otroId}/estado`);
+        if (activo && numero === consulta) setEstadoOtro(data.en_linea ? 'en_linea' : 'desconectado');
+      } catch {
+        if (activo && numero === consulta) setEstadoOtro(null);
+      }
+    };
+    setEstadoOtro(null);
+    consultar();
+    const intervalo = setInterval(consultar, 15000);
+    const alVolver = () => { if (document.visibilityState === 'visible') consultar(); };
+    document.addEventListener('visibilitychange', alVolver);
+    return () => { activo = false; clearInterval(intervalo); document.removeEventListener('visibilitychange', alVolver); };
+  }, [otroId]);
 
   // ── Cargar historial y marcar como leídos ────────────────────────────────
   useEffect(() => {
+    if (!miId) return;
+    let vigente = true;
+    const lecturas = new Set();
+    setMensajes([]);
     const cargarHistorial = async () => {
       try {
         const res = await api.get(`/suscripciones/${id}/mensajes`);
@@ -119,39 +169,42 @@ export default function Chat() {
             ? 'yo'
             : 'otro',
           leido: m.Leido ?? m.leido ?? false,
-          hora: new Date(m.FechaEnvio || m.fecha_creacion || Date.now())
+          hora: new Date(m.fecha_envio || m.FechaEnvio || m.fecha_creacion || Date.now())
             .toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
         }));
-        setMensajes(historial);
+        if (!vigente) return;
+        setErrorHistorial('');
+        setMensajes(prev => [
+          ...historial.map(m => lecturas.has(m.id) ? { ...m, leido: true } : m),
+          ...prev.filter(m => !historial.some(h => h.id === m.id)),
+        ]);
         // Marcar automáticamente los mensajes del otro como leídos
         await marcarComoLeidos(historial);
       } catch (error) {
         console.error('Error cargando el historial de mensajes', error);
+        if (vigente) setErrorHistorial('No se pudo cargar el historial. Se volverá a intentar al conectar.');
       }
     };
-    cargarHistorial();
-  }, [id, miId, marcarComoLeidos]);
-
-  // ── Conectar WebSocket ───────────────────────────────────────────────────
-  useEffect(() => {
     const token = localStorage.getItem('auth_token');
     if (!token) return;
-
-    ws.current = new WebSocket(`ws://127.0.0.1:8000/ws/chat/${id}?token=${token}`);
-
-    ws.current.onopen = () => console.log('WebSocket conectado');
-
-    ws.current.onmessage = (event) => {
+    cargarHistorial();
+    const alRecibir = (event) => {
+      if (!vigente) return;
       const data = JSON.parse(event.data);
+      if (data.tipo === 'lectura') {
+        lecturas.add(data.id);
+        setMensajes(prev => prev.map(m => m.id === data.id ? { ...m, leido: true } : m));
+        return;
+      }
       const esMio = data.remitente_id === miId || data.persona_id === miId;
       const nuevoMsj = {
         id: data.id || data.Id || (Date.now() + Math.random()),
         texto: data.contenido || data.texto || data.mensaje,
         remitente: esMio ? 'yo' : 'otro',
-        leido: data.leido ?? false,
-        hora: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+        leido: lecturas.has(data.id) || Boolean(data.leido),
+        hora: new Date(data.fecha_envio || Date.now()).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
       };
-      setMensajes(prev => [...prev, nuevoMsj]);
+      setMensajes(prev => prev.some(m => m.id === nuevoMsj.id) ? prev : [...prev, nuevoMsj]);
 
       // Si es del otro, marcarlo como leído automáticamente
       if (!esMio && nuevoMsj.id) {
@@ -159,28 +212,38 @@ export default function Chat() {
       }
     };
 
-    ws.current.onclose = () => console.log('WebSocket desconectado');
+    const desconectar = conectarChat(socketUrl(`/ws/chat/${id}`, token), cargarHistorial, alRecibir, setEstadoConexion);
 
     return () => {
-      if (ws.current) ws.current.close();
+      vigente = false;
+      desconectar();
     };
-  }, [id, miId]);
+  }, [id, miId, marcarComoLeidos]);
 
   // ── Enviar mensaje ───────────────────────────────────────────────────────
   const enviarMensaje = async (e) => {
     e.preventDefault();
-    if (!nuevoMensaje.trim()) return;
+    if (enviando || !nuevoMensaje.trim()) return;
 
     const textoAEnviar = nuevoMensaje;
-    setNuevoMensaje('');
+    setEnviando(true);
+    setErrorEnvio('');
 
     try {
-      await api.post(`/mensajes/`, {
+      const res = await api.post(`/mensajes/`, {
         suscripcion_id: parseInt(id),
         contenido: textoAEnviar,
       });
+      const enviado = res.data;
+      setMensajes(prev => prev.some(m => m.id === enviado.id) ? prev : [...prev, {
+        id: enviado.id, texto: enviado.contenido, remitente: 'yo', leido: enviado.leido,
+        hora: new Date(enviado.fecha_envio).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+      }]);
+      setNuevoMensaje(actual => actual === textoAEnviar ? '' : actual);
     } catch (error) {
-      console.error('Error enviando mensaje', error);
+      setErrorEnvio('No se pudo enviar. Tu mensaje sigue aquí para reintentarlo.');
+    } finally {
+      setEnviando(false);
     }
   };
 
@@ -190,7 +253,7 @@ export default function Chat() {
   const inicialOtro = nombreOtro.charAt(0).toUpperCase();
 
   return (
-    <div className="flex flex-col h-screen bg-[var(--color-luna-900)] text-white relative">
+    <div className="flex flex-col h-[100dvh] bg-[var(--color-luna-900)] text-white relative">
 
       {/* ── Header del Chat ─────────────────────────────────────────────── */}
       <header className="flex items-center justify-between px-4 py-3 bg-[var(--color-luna-900)]/90 backdrop-blur-md border-b border-white/10 z-20 sticky top-0">
@@ -206,7 +269,7 @@ export default function Chat() {
             <div className="relative">
               {fotoOtro ? (
                 <img
-                  src={fotoOtro}
+                  src={fotoUrl(fotoOtro)}
                   alt={nombreOtro}
                   className="w-10 h-10 rounded-full object-cover border border-white/10"
                 />
@@ -215,23 +278,19 @@ export default function Chat() {
                   {inicialOtro}
                 </div>
               )}
-              <div
-                className={`absolute bottom-0 right-0 w-3 h-3 border-2 border-[var(--color-luna-900)] rounded-full ${
-                  otroUsuarioOnline ? 'bg-emerald-400' : 'bg-gray-400'
-                }`}
-              />
             </div>
 
             <div className="flex flex-col">
               <span className="font-bold font-['Outfit'] text-[var(--color-luna-100)] leading-tight">
                 {nombreOtro}
               </span>
+              {otroId && <span className="text-[10px] text-white/70">{{ en_linea: 'En línea', desconectado: 'Sin conexión' }[estadoOtro] || 'Estado no disponible'}</span>}
               <span
                 className={`text-[10px] font-medium ${
-                  otroUsuarioOnline ? 'text-[var(--color-luna-300)]' : 'text-gray-400'
+                  estadoConexion === 'conectado' ? 'text-[var(--color-luna-300)]' : 'text-gray-400'
                 }`}
               >
-                {otroUsuarioOnline ? 'En línea' : 'Desconectado/a'}
+                {{ conectado: 'Chat conectado', conectando: 'Conectando chat…', reconectando: 'Reconectando chat…', sin_acceso: 'No se pudo acceder al chat' }[estadoConexion]}
               </span>
             </div>
           </div>
@@ -243,7 +302,7 @@ export default function Chat() {
       </header>
 
       {/* ── Área de Mensajes ─────────────────────────────────────────────── */}
-      <main className="flex-1 overflow-y-auto p-4 flex flex-col gap-3">
+      <main className="min-h-0 flex-1 overflow-y-auto p-4 flex flex-col gap-3">
 
         {suscripcion?.Estado === 'pendiente' && (
           <div className="bg-yellow-100/10 border-l-4 border-yellow-500 text-yellow-200 p-4 mb-2 rounded shadow text-sm">
@@ -257,7 +316,7 @@ export default function Chat() {
         {/* Aviso de seguridad */}
         <div className="text-center my-2">
           <span className="bg-white/5 text-white/50 text-xs px-4 py-1.5 rounded-full">
-            🔒 Suscripción #{id} — Los mensajes están encriptados de extremo a extremo.
+            Conversación privada del servicio #{id}.
           </span>
         </div>
 
@@ -275,7 +334,7 @@ export default function Chat() {
                     : 'bg-white/10 text-[var(--color-luna-100)] rounded-bl-sm border border-white/5'
                 }`}
               >
-                <p className="text-[15px] leading-relaxed">{msj.texto}</p>
+                {msj.texto?.startsWith('[imagen-chat]:') ? <ImagenChat id={msj.id} /> : <p className="text-[15px] leading-relaxed">{msj.texto}</p>}
               </div>
 
               {/* Hora + recibo de lectura */}
@@ -292,27 +351,23 @@ export default function Chat() {
 
       {/* ── Input inferior fijo ─────────────────────────────────────────── */}
       <footer className="p-4 bg-[var(--color-luna-900)]/90 backdrop-blur-md border-t border-white/10 pb-safe">
+        {errorHistorial && <p role="alert" className="text-sm text-amber-300">{errorHistorial}</p>}
+        {errorEnvio && <p role="alert">{errorEnvio}</p>}
         <form
           onSubmit={enviarMensaje}
           className="flex items-end gap-2 bg-white/5 rounded-3xl p-1.5 border border-white/10 focus-within:border-[var(--color-luna-300)] transition-colors"
         >
+          <input ref={imagenRef} type="file" accept="image/jpeg,image/png,image/webp" className="hidden" onChange={enviarImagen} />
           <button
             type="button"
-            onClick={() => document.getElementById('chat-img-upload').click()}
-            className="p-3 text-[var(--color-luna-300)] hover:bg-white/10 rounded-full transition"
+            disabled={enviando}
+            onClick={() => imagenRef.current?.click()}
+            title="Enviar imagen"
+            aria-label="Enviar imagen"
+            className="p-3 text-white/70 rounded-full disabled:opacity-50"
           >
             <ImageIcon size={20} />
           </button>
-          <input
-            type="file"
-            id="chat-img-upload"
-            className="hidden"
-            accept="image/*"
-            onChange={(e) => {
-              if (e.target.files.length > 0) alert('Funcionalidad de envío de fotos próximamente 📸');
-              e.target.value = '';
-            }}
-          />
 
           <input
             type="text"
@@ -324,7 +379,7 @@ export default function Chat() {
 
           <button
             type="submit"
-            disabled={!nuevoMensaje.trim()}
+            disabled={enviando || !nuevoMensaje.trim()}
             className="p-3 bg-[var(--color-luna-300)] text-[var(--color-luna-900)] rounded-full transition-transform active:scale-90 disabled:opacity-50 disabled:scale-100 shadow-[0_0_10px_rgba(84,172,191,0.4)]"
           >
             <Send size={18} className="ml-0.5" />

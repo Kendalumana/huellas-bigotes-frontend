@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Plus } from 'lucide-react';
 import TarjetaSuscripcion from '../componentes/suscripciones/TarjetaSuscripcion';
@@ -6,8 +6,14 @@ import FormularioSuscripcion from '../componentes/suscripciones/FormularioSuscri
 import SkeletonSuscripcion from '../componentes/suscripciones/SkeletonSuscripcion';
 import ModalDetallesSuscripcion from '../componentes/suscripciones/ModalDetallesSuscripcion';
 import api from '../servicios/api';
+import { useAuth } from '../contextos/AuthContext';
+import { useNotification } from '../contextos/NotificationContext';
 
 export default function MisSuscripciones() {
+  const { usuario } = useAuth();
+  const { notificacion } = useNotification();
+  const [errorEstado, setErrorEstado] = useState('');
+  const [errorCarga, setErrorCarga] = useState('');
   const [tab, setTab] = useState('activas');
   const [suscripciones, setSuscripciones] = useState([]);
   const [cargando, setCargando] = useState(true);
@@ -15,23 +21,34 @@ export default function MisSuscripciones() {
   const [mascotasForm, setMascotasForm] = useState([]);
   const [suscripcionDetalle, setSuscripcionDetalle] = useState(null); // ID para el modal
   const navigate = useNavigate();
+  const ultimaCarga = useRef(0);
 
-  const fetchData = async () => {
+  const fetchData = useCallback(async () => {
+    const carga = ++ultimaCarga.current;
+    setCargando(true);
+    setErrorCarga('');
     try {
-      const resSusc = await api.get('/suscripciones/');
+      const [resSusc, resMasc] = await Promise.all([api.get('/suscripciones/'), api.get('/mascotas/mias')]);
+      if (carga !== ultimaCarga.current) return;
       setSuscripciones(resSusc.data);
-      const resMasc = await api.get('/mascotas/mias');
       setMascotasForm(resMasc.data);
     } catch (error) {
+      if (carga !== ultimaCarga.current) return;
       console.error('Error fetching data', error);
+      setErrorCarga('No se pudieron cargar los servicios. Revisá la conexión e intentá de nuevo.');
     } finally {
-      setCargando(false);
+      if (carga === ultimaCarga.current) setCargando(false);
     }
-  };
+  }, []);
 
   useEffect(() => {
     fetchData();
-  }, []);
+    return () => { ultimaCarga.current += 1; };
+  }, [fetchData]);
+
+  useEffect(() => {
+    if (notificacion?.suscripcion_id && notificacion?.estado) fetchData();
+  }, [notificacion, fetchData]);
 
   const agregarSuscripcion = async () => {
     await fetchData();
@@ -40,9 +57,18 @@ export default function MisSuscripciones() {
 
   const manejarChat = (id) => navigate(`/chat/${id}`);
 
-  const filtradas = suscripciones.filter(s =>
-    tab === 'activas' ? s.Estado !== 'Finalizada' : s.Estado === 'Finalizada'
-  );
+  const abierta = s => ['pendiente', 'activa', 'aprobado'].includes(s.estado.toLowerCase());
+  const filtradas = suscripciones.filter(s => abierta(s) === (tab === 'activas'));
+  const cambiarEstado = async (id, estado) => {
+    setErrorEstado('');
+    try {
+      await api.put(`/suscripciones/${id}/estado`, { estado });
+    } catch (error) {
+      const detalle = error.response?.data?.detail;
+      setErrorEstado(typeof detalle === 'string' ? detalle : 'No se pudo actualizar la solicitud.');
+    }
+    await fetchData();
+  };
 
   return (
     <div className="min-h-screen bg-[var(--color-luna-900)] text-white relative pb-24">
@@ -69,11 +95,14 @@ export default function MisSuscripciones() {
 
       {/* Feed */}
       <main className="p-5 max-w-lg mx-auto flex flex-col gap-5 mt-2">
+        {errorEstado && <p role="alert">{errorEstado}</p>}
         {cargando ? (
           <>
             <SkeletonSuscripcion />
             <SkeletonSuscripcion />
           </>
+        ) : errorCarga ? (
+          <div role="alert" className="text-center text-red-200 space-y-3"><p>{errorCarga}</p><button onClick={fetchData} className="underline">Reintentar</button></div>
         ) : filtradas.length === 0 ? (
           <div className="flex flex-col items-center justify-center text-center mt-12 px-6">
             <span className="text-6xl mb-4 opacity-50">🦴</span>
@@ -86,20 +115,30 @@ export default function MisSuscripciones() {
           </div>
         ) : (
           filtradas.map(s => (
+            <section key={s.id}>
             <TarjetaSuscripcion
-              key={s.Id || s.id}
               suscripcion={s}
               onChatClick={manejarChat}
               onVerDetalle={(id) => setSuscripcionDetalle(id)}
             />
+            {abierta(s) && <div className="mt-2 flex gap-4">
+              {s.cuidador_id === usuario?.id && (s.estado.toLowerCase() === 'pendiente' ? <>
+                <button onClick={() => cambiarEstado(s.id, 'activa')}>Aceptar</button>
+                <button onClick={() => cambiarEstado(s.id, 'rechazada')}>Rechazar</button>
+              </> : <button onClick={() => cambiarEstado(s.id, 'completada')}>Completar</button>)}
+              <button onClick={() => cambiarEstado(s.id, 'cancelada')}>Cancelar solicitud</button>
+            </div>}
+            </section>
           ))
         )}
       </main>
 
       {/* FAB */}
       <button
+        aria-label="Crear solicitud"
+        disabled={cargando || !!errorCarga}
         onClick={() => setMostrarFormulario(true)}
-        className="fixed bottom-24 right-6 z-40 w-16 h-16 rounded-full bg-[var(--color-luna-300)] text-[var(--color-luna-900)] flex items-center justify-center shadow-[0_0_24px_rgba(84,172,191,0.6)] hover:scale-110 active:scale-95 transition-all"
+        className="fixed bottom-24 right-6 z-40 w-16 h-16 rounded-full bg-[var(--color-luna-300)] text-[var(--color-luna-900)] flex items-center justify-center shadow-[0_0_24px_rgba(84,172,191,0.6)] hover:scale-110 active:scale-95 transition-all disabled:opacity-50"
       >
         <Plus size={32} strokeWidth={2.5} />
       </button>

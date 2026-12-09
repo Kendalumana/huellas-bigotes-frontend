@@ -49,19 +49,46 @@ const MOCK_MASCOTAS = [
 export default function MisMascotas() {
   const [mascotas, setMascotas] = useState([]);
   const [cargando, setCargando] = useState(true);
+  const [errorCarga, setErrorCarga] = useState('');
   const [mascotaSeleccionada, setMascotaSeleccionada] = useState(null);
   const [mostrarFormulario, setMostrarFormulario] = useState(false);
-  const [scrollArriba, setScrollArriba] = useState(true);
-  const [ultimoScroll, setUltimoScroll] = useState(0);
+  const [mascotaEditando, setMascotaEditando] = useState(null);
+  const [eliminando, setEliminando] = useState(false);
+  const [errorEliminar, setErrorEliminar] = useState('');
+
+  const eliminarMascota = async () => {
+    if (eliminando || !mascotaSeleccionada) return;
+    setEliminando(true);
+    setErrorEliminar('');
+    try {
+      await api.delete(`/mascotas/${mascotaSeleccionada.id ?? mascotaSeleccionada.Id}`);
+      setMascotaSeleccionada(null);
+      await fetchMascotas();
+    } catch (error) {
+      setErrorEliminar(typeof error.response?.data?.detail === 'string' ? error.response.data.detail : 'No se pudo eliminar la mascota. Intentalo de nuevo.');
+    } finally {
+      setEliminando(false);
+    }
+  };
 
   const fetchMascotas = async () => {
     try {
       const res = await api.get('/mascotas/mias');
-      setMascotas(res.data);
+      setMascotas(res.data.map(m => ({
+        ...m,
+        Id: m.id ?? m.Id,
+        Nombre: m.nombre ?? m.Nombre,
+        Edad: m.edad ?? m.Edad,
+        Peso: m.peso ?? m.Peso,
+        Especie: m.especie ?? m.Especie,
+        Raza: m.raza ?? m.Raza,
+        Descripcion: m.descripcion ?? m.Descripcion,
+        UrlImagen: m.url_imagen ?? m.UrlImagen,
+      })));
+      setErrorCarga('');
     } catch (error) {
       console.error('Error fetching pets', error);
-      // Fallback a mock en caso de error para que la UI no rompa sin backend
-      setMascotas(MOCK_MASCOTAS); 
+      setErrorCarga('No se pudieron cargar tus mascotas. Intentalo de nuevo.');
     } finally {
       setCargando(false);
     }
@@ -71,24 +98,17 @@ export default function MisMascotas() {
     fetchMascotas();
   }, []);
 
-  // Oculta/muestra FAB según dirección del scroll
-  useEffect(() => {
-    const manejarScroll = () => {
-      const scrollActual = window.scrollY;
-      setScrollArriba(scrollActual < ultimoScroll || scrollActual < 80);
-      setUltimoScroll(scrollActual);
-    };
-    window.addEventListener('scroll', manejarScroll, { passive: true });
-    return () => window.removeEventListener('scroll', manejarScroll);
-  }, [ultimoScroll]);
-
   const agregarMascota = async (nuevaMascota) => {
     // La creación real la maneja el Formulario, aquí solo refrescamos la lista
     await fetchMascotas();
     setMostrarFormulario(false);
+    setMascotaEditando(null);
   };
 
   // ── EMPTY STATE ─────────────────────────────────────────────
+  if (!cargando && errorCarga) {
+    return <div className="p-8 text-center text-white"><p>{errorCarga}</p><button className="mt-4 underline" onClick={fetchMascotas}>Reintentar</button></div>;
+  }
   if (!cargando && mascotas.length === 0) {
     return (
       <div className="min-h-screen bg-[var(--color-luna-900)] flex flex-col items-center justify-center p-8 text-center">
@@ -140,6 +160,13 @@ export default function MisMascotas() {
 
       {/* ── Feed de tarjetas ── */}
       <main className="p-5 pb-36 max-w-lg mx-auto">
+        <button
+          type="button"
+          onClick={() => setMostrarFormulario(true)}
+          className="mb-5 flex w-full items-center justify-center gap-2 rounded-2xl bg-[var(--color-luna-300)] px-5 py-3 font-semibold text-[var(--color-luna-900)]"
+        >
+          <Plus size={20} /> Agregar mascota
+        </button>
         {cargando ? (
           <SkeletonMascota cantidad={3} />
         ) : (
@@ -148,41 +175,34 @@ export default function MisMascotas() {
               <TarjetaMascota
                 key={m.Id}
                 mascota={m}
-                onClick={() => setMascotaSeleccionada(m)}
+                onClick={() => { setErrorEliminar(''); setMascotaSeleccionada(m); }}
               />
             ))}
           </div>
         )}
       </main>
 
-      {/* ── Botón Flotante (FAB) ── */}
-      <button
-        onClick={() => setMostrarFormulario(true)}
-        aria-label="Agregar mascota"
-        className={`fixed bottom-24 right-6 z-40 w-16 h-16 rounded-full
-          bg-[var(--color-luna-300)] text-[var(--color-luna-900)]
-          flex items-center justify-center
-          shadow-[0_0_24px_rgba(84,172,191,0.6)]
-          transition-all duration-300
-          hover:scale-110 hover:shadow-[0_0_36px_rgba(84,172,191,0.8)]
-          active:scale-95
-          ${scrollArriba ? 'translate-y-0 opacity-100' : 'translate-y-24 opacity-0'}`}
-      >
-        <Plus size={32} strokeWidth={2.5} />
-      </button>
-
       {/* ── Modal de Detalle ── */}
       {mascotaSeleccionada && (
         <DetalleMascota
           mascota={mascotaSeleccionada}
+          onEliminar={eliminarMascota}
+          eliminando={eliminando}
+          errorEliminar={errorEliminar}
           onClose={() => setMascotaSeleccionada(null)}
+          onEditar={() => {
+            setMascotaEditando(mascotaSeleccionada);
+            setMascotaSeleccionada(null);
+            setMostrarFormulario(true);
+          }}
         />
       )}
 
       {/* ── Modal de Formulario ── */}
       {mostrarFormulario && (
         <FormularioMascota
-          onCerrar={() => setMostrarFormulario(false)}
+          mascota={mascotaEditando}
+          onCerrar={() => { setMostrarFormulario(false); setMascotaEditando(null); }}
           onGuardar={agregarMascota}
         />
       )}

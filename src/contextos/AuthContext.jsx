@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useEffect } from 'react';
+import React, { createContext, useContext, useState, useEffect, useRef } from 'react';
 
 import api from '../servicios/api';
 
@@ -8,26 +8,67 @@ export function AuthProvider({ children }) {
   const [token, setToken] = useState(localStorage.getItem('auth_token') || null);
   const [usuario, setUsuario] = useState(null);
   const [cargandoAuth, setCargandoAuth] = useState(true);
+  const [errorAuth, setErrorAuth] = useState('');
+  const [avisoSesion, setAvisoSesion] = useState('');
+  const [intentoAuth, setIntentoAuth] = useState(0);
+  const tokenVerificado = useRef(null);
 
   useEffect(() => {
+    const vencida = () => {
+      tokenVerificado.current = null;
+      setUsuario(null);
+      setToken(null);
+      setErrorAuth('');
+      setCargandoAuth(false);
+      setAvisoSesion('Tu sesión venció. Iniciá sesión nuevamente.');
+    };
+    const cambioEnOtraPestana = (event) => {
+      if (event.key !== 'auth_token') return;
+      const tokenActual = localStorage.getItem('auth_token');
+      tokenVerificado.current = null;
+      setUsuario(null);
+      setErrorAuth('');
+      setToken(tokenActual || null);
+      setAvisoSesion(tokenActual ? '' : 'La sesión se cerró en otra pestaña.');
+    };
+    window.addEventListener('huellas:sesion-vencida', vencida);
+    window.addEventListener('storage', cambioEnOtraPestana);
+    return () => {
+      window.removeEventListener('huellas:sesion-vencida', vencida);
+      window.removeEventListener('storage', cambioEnOtraPestana);
+    };
+  }, []);
+
+  useEffect(() => {
+    let vigente = true;
     const fetchUser = async () => {
       if (token) {
+        if (tokenVerificado.current === token) {
+          setCargandoAuth(false);
+          return;
+        }
+        setCargandoAuth(true);
+        setErrorAuth('');
         try {
-          const res = await api.get('/auth/me');
-          setUsuario(res.data);
+          const res = await api.get('/auth/me', { headers: { Authorization: `Bearer ${token}` } });
+          if (vigente) {
+            tokenVerificado.current = token;
+            setUsuario(res.data);
+          }
         } catch (error) {
-          console.error('Error fetching user:', error);
-          setToken(null);
-          setUsuario(null);
-          localStorage.removeItem('auth_token');
+          if (vigente && error.response?.status !== 401) {
+            setErrorAuth('No se pudo conectar para verificar tu sesión. Revisá la conexión e intentá de nuevo.');
+          }
         }
       } else {
         setUsuario(null);
+        setErrorAuth('');
       }
-      setCargandoAuth(false);
+      if (vigente) setCargandoAuth(false);
     };
     fetchUser();
-  }, [token]);
+    return () => { vigente = false; };
+  }, [token, intentoAuth]);
 
   const login = async (username, password) => {
     try {
@@ -36,53 +77,73 @@ export function AuthProvider({ children }) {
       params.append('password', password);
       
       const res = await api.post('/auth/login', params, {
-        headers: { 'Content-Type': 'application/x-www-form-urlencoded' }
+        sinAutenticacion: true, headers: { 'Content-Type': 'application/x-www-form-urlencoded' }
       });
       
       const newToken = res.data.access_token;
+      const resMe = await api.get('/auth/me', {
+        sinAutenticacion: true, headers: { Authorization: `Bearer ${newToken}` }
+      });
       localStorage.setItem('auth_token', newToken);
+      tokenVerificado.current = newToken;
+      setUsuario(resMe.data);
       setToken(newToken);
-
-      // Obtener el usuario inmediatamente para saber su rol
-      try {
-        const resMe = await api.get('/auth/me', {
-          headers: { Authorization: `Bearer ${newToken}` }
-        });
-        setUsuario(resMe.data);
-        return { exito: true, usuario: resMe.data };
-      } catch {
-        return { exito: true, usuario: null };
-      }
+      setErrorAuth('');
+      setAvisoSesion('');
+      setCargandoAuth(false);
+      return { exito: true, usuario: resMe.data };
     } catch (error) {
-      return { exito: false, mensaje: error.response?.data?.detail || 'Credenciales inválidas' };
+      const detalle = error.response?.data?.detail;
+      return { exito: false, mensaje: typeof detalle === 'string' ? detalle : 'No se pudo iniciar sesión. Revisá tus datos y la conexión.' };
     }
   };
 
   const registro = async (datos) => {
     try {
       await api.post('/personas/', {
+        rol: datos.rol,
         cedula: datos.cedula || '',
         nombre_usuario: datos.username || '',
         correo_electronico: datos.email || '',
         contrasena: datos.password || '',
         telefono: datos.telefono || '',
         direccion_exacta: datos.direccion || ''
-      });
+      }, { sinAutenticacion: true });
       // Auto-login después de registrarse
       return await login(datos.username, datos.password);
     } catch (error) {
-      return { exito: false, mensaje: error.response?.data?.detail || 'Error al registrarse' };
+      const detalle = error.response?.data?.detail;
+      if (Array.isArray(detalle) && detalle.length > 0) {
+        const campos = { cedula: 'Cédula', nombre_usuario: 'Nombre de usuario', correo_electronico: 'Correo', contrasena: 'Contraseña', telefono: 'Teléfono', direccion_exacta: 'Dirección', rol: 'Tipo de cuenta' };
+        const campo = campos[detalle[0].loc?.at(-1)] || 'Datos';
+        const mensaje = (detalle[0].msg || 'Dato inválido').replace(/^Value error, /, '');
+        return { exito: false, mensaje: `${campo}: ${mensaje}` };
+      }
+      return { exito: false, mensaje: typeof detalle === 'string' ? detalle : 'No se pudo completar el registro. Revisá los datos y la conexión.' };
     }
   };
 
   const logout = () => {
+    tokenVerificado.current = null;
     setToken(null);
     setUsuario(null);
+    setErrorAuth('');
+    setAvisoSesion('');
+    setCargandoAuth(false);
     localStorage.removeItem('auth_token');
   };
 
+  const actualizarUsuario = (datos, nuevoToken) => {
+    if (nuevoToken) {
+      localStorage.setItem('auth_token', nuevoToken);
+      tokenVerificado.current = nuevoToken;
+      setToken(nuevoToken);
+    }
+    setUsuario(actual => ({ ...actual, ...datos }));
+  };
+
   return (
-    <AuthContext.Provider value={{ token, usuario, cargandoAuth, login, registro, logout }}>
+    <AuthContext.Provider value={{ token, usuario, cargandoAuth, errorAuth, avisoSesion, reintentarAuth: () => setIntentoAuth(i => i + 1), login, registro, logout, actualizarUsuario }}>
       {children}
     </AuthContext.Provider>
   );

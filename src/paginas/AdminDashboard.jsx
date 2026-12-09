@@ -1,9 +1,10 @@
+import { nombreServicio } from '../componentes/suscripciones/nombreServicio';
+import AdministrarTarifas from '../componentes/suscripciones/AdministrarTarifas';
 import React, { useState, useEffect } from 'react';
 import { useAuth } from '../contextos/AuthContext';
 import api from '../servicios/api';
-import { useNavigate } from 'react-router-dom';
 
-const TABS = ['solicitudes', 'mensajes', 'usuarios', 'ganancias'];
+const TABS = ['solicitudes', 'actividad', 'usuarios', 'tarifas', 'ganancias'];
 
 const ESTADO_COLOR = {
   pendiente: 'text-yellow-400',
@@ -15,22 +16,23 @@ const ESTADO_COLOR = {
 
 export default function AdminDashboard() {
   const { usuario, logout } = useAuth();
-  const navigate = useNavigate();
   const [tabActiva, setTabActiva] = useState('solicitudes');
 
   const [solicitudes, setSolicitudes] = useState([]);
   const [usuarios, setUsuarios] = useState([]);
-  const [chats, setChats] = useState([]);
   const [cargando, setCargando] = useState(true);
+  const [errorCarga, setErrorCarga] = useState('');
+  const solicitudesActivas = solicitudes.filter(s => (s.estado || s.Estado) === 'activa');
 
   useEffect(() => { fetchData(); }, []);
 
   const fetchData = async () => {
     setCargando(true);
+    setErrorCarga('');
     try {
       const [resSusc, resUsers] = await Promise.all([
         api.get('/suscripciones/'),
-        api.get('/personas/?limit=100'),
+        api.get('/personas/administracion?limit=100'),
       ]);
 
       const susc = resSusc.data || [];
@@ -42,17 +44,10 @@ export default function AdminDashboard() {
         return 0;
       }));
 
-      // Chats: solo suscripciones activas
-      setChats(susc.filter(s => s.Estado === 'activa').map(s => ({
-        id: s.Id,
-        titulo: `${s.Servicio || 'Servicio'} — Mascota ID ${s.MascotaId}`,
-        dueno: s.NombreDueno || s.nombre_dueno || `Dueño #${s.DuenoId}`,
-        fecha: s.FechaInicio ? new Date(s.FechaInicio).toLocaleDateString([], { month: 'short', day: 'numeric' }) : '',
-      })));
-
       setUsuarios(resUsers.data || []);
     } catch (err) {
       console.error('Error cargando datos admin:', err);
+      setErrorCarga('No se pudieron cargar los datos de administración. Revisá la conexión e intentá de nuevo.');
     } finally {
       setCargando(false);
     }
@@ -68,20 +63,24 @@ export default function AdminDashboard() {
     }
   };
 
-  const eliminarSusc = async (id) => {
-    if (!window.confirm('¿Eliminar esta suscripción permanentemente?')) return;
-    try {
-      await api.delete(`/suscripciones/${id}`);
-      fetchData();
-    } catch { alert('Error al eliminar suscripción.'); }
-  };
-
   const eliminarUsuario = async (id) => {
-    if (!window.confirm('¿Eliminar a este usuario permanentemente?')) return;
+    if (!window.confirm('¿Eliminar a este usuario? Solo se puede eliminar si no tiene mascotas, solicitudes ni mensajes asociados.')) return;
     try {
       await api.delete(`/personas/${id}`);
       fetchData();
-    } catch { alert('No se pudo eliminar el usuario.'); }
+    } catch (error) {
+      const detalle = error.response?.data?.detail;
+      alert(typeof detalle === 'string' ? detalle : 'No se pudo eliminar el usuario.');
+    }
+  };
+
+  const cambiarRol = async (id, rol) => {
+    try {
+      const { data } = await api.put(`/personas/${id}`, { rol });
+      setUsuarios(actuales => actuales.map(persona => persona.id === id ? data : persona));
+    } catch {
+      alert('No se pudo cambiar el rol.');
+    }
   };
 
   return (
@@ -95,7 +94,7 @@ export default function AdminDashboard() {
               🐾 Panel Admin
             </h1>
             <p className="text-sm text-[var(--color-luna-300)] mt-0.5">
-              Hola, {usuario?.PrimerNombre || usuario?.NombreCompleto || 'Maggie'} 👋
+              Hola, {usuario?.PrimerNombre || usuario?.NombreCompleto || usuario?.nombre_usuario || usuario?.NombreUsuario} 👋
             </p>
           </div>
           <button
@@ -107,21 +106,18 @@ export default function AdminDashboard() {
         </div>
 
         {/* Tabs */}
-        <nav className="max-w-3xl mx-auto flex gap-1 mt-4 overflow-x-auto pb-1">
+        <nav className="max-w-3xl mx-auto grid grid-cols-2 min-[420px]:grid-cols-4 gap-1 mt-4 pb-1">
           {TABS.map(tab => (
             <button
               key={tab}
               onClick={() => setTabActiva(tab)}
-              className={`px-4 py-1.5 rounded-full font-['Outfit'] font-bold text-sm capitalize whitespace-nowrap transition-all ${
+              className={`min-h-11 px-2 rounded-full font-['Outfit'] font-bold text-sm capitalize whitespace-nowrap transition-all ${
                 tabActiva === tab
                   ? 'bg-[var(--color-sol-500)] text-[var(--color-luna-900)]'
                   : 'text-[var(--color-luna-300)] hover:text-white hover:bg-white/10'
               }`}
             >
-              {tab === 'solicitudes' && `📋 ${tab}`}
-              {tab === 'mensajes'    && `💬 ${tab}`}
-              {tab === 'usuarios'   && `👥 ${tab}`}
-              {tab === 'ganancias'  && `💰 ${tab}`}
+              {tab}
             </button>
           ))}
         </nav>
@@ -134,6 +130,8 @@ export default function AdminDashboard() {
             <div className="w-10 h-10 border-4 border-[var(--color-sol-500)] border-t-transparent rounded-full animate-spin" />
             <p className="text-[var(--color-luna-300)] text-sm">Cargando datos...</p>
           </div>
+        ) : errorCarga ? (
+          <div role="alert" className="text-center text-red-200 space-y-3"><p>{errorCarga}</p><button onClick={fetchData} className="underline">Reintentar</button></div>
         ) : (
           <>
             {/* ── SOLICITUDES ── */}
@@ -146,6 +144,7 @@ export default function AdminDashboard() {
                   </span>
                 </h2>
 
+                <p className="text-xs text-[var(--color-luna-300)]">Las solicitudes se conservan para proteger el historial y los mensajes.</p>
                 {solicitudes.length === 0 ? (
                   <EmptyState emoji="📭" msg="No hay solicitudes aún." />
                 ) : solicitudes.map(sol => (
@@ -153,14 +152,14 @@ export default function AdminDashboard() {
                     <div className="flex justify-between items-start">
                       <div>
                         <p className="font-bold text-[var(--color-sol-300)]">
-                          {sol.Servicio || 'Servicio'} — Mascota #{sol.MascotaId}
+                          {nombreServicio(sol)} — Mascota #{sol.mascota_id}
                         </p>
                         <p className="text-xs text-[var(--color-luna-300)] mt-0.5">
                           Dueño #{sol.DuenoId} &nbsp;|&nbsp;
-                          {new Date(sol.FechaInicio).toLocaleDateString()} → {new Date(sol.FechaFin).toLocaleDateString()}
+                          {new Date(sol.fecha_inicio).toLocaleDateString()} → {new Date(sol.fecha_fin).toLocaleDateString()}
                         </p>
-                        {sol.Notas && (
-                          <p className="text-xs text-[var(--color-luna-400)] italic mt-1">"{sol.Notas}"</p>
+                        {sol.notas && (
+                          <p className="text-xs text-[var(--color-luna-400)] italic mt-1">"{sol.notas}"</p>
                         )}
                       </div>
                       <span className={`text-xs font-bold uppercase px-2 py-0.5 rounded-full bg-white/5 ${ESTADO_COLOR[sol.Estado] || 'text-white'}`}>
@@ -175,43 +174,39 @@ export default function AdminDashboard() {
                           <ActionBtn color="red"   onClick={() => cambiarEstado(sol.Id, 'rechazada')}>✗ Rechazar</ActionBtn>
                         </>
                       )}
-                      {sol.Estado === 'activa' && (
-                        <ActionBtn color="teal" onClick={() => navigate(`/chat/${sol.Id}`)}>💬 Ir al Chat</ActionBtn>
-                      )}
-                      <ActionBtn color="gray" onClick={() => eliminarSusc(sol.Id)}>🗑 Eliminar</ActionBtn>
                     </div>
                   </div>
                 ))}
               </div>
             )}
 
-            {/* ── MENSAJES ── */}
-            {tabActiva === 'mensajes' && (
+            {/* ── ACTIVIDAD ── */}
+            {tabActiva === 'actividad' && (
               <div className="space-y-4">
                 <h2 className="text-lg font-bold text-[var(--color-luna-100)]">
-                  Chats Activos
+                  Solicitudes activas
                   <span className="ml-2 text-xs bg-green-400/20 text-green-300 px-2 py-0.5 rounded-full">
-                    {chats.length} activos
+                    {solicitudesActivas.length} activas
                   </span>
                 </h2>
 
-                {chats.length === 0 ? (
-                  <EmptyState emoji="💬" msg="No hay chats activos aún. Acepta una solicitud para abrir el chat." />
-                ) : chats.map(chat => (
-                  <button
-                    key={chat.id}
-                    onClick={() => navigate(`/chat/${chat.id}`)}
-                    className="w-full flex items-center gap-4 bg-[var(--color-luna-800)] p-4 rounded-2xl border border-white/10 hover:bg-white/10 transition text-left"
+                <p className="text-xs text-[var(--color-luna-300)]">Las conversaciones son privadas entre el dueño y el cuidador.</p>
+                {solicitudesActivas.length === 0 ? (
+                  <EmptyState emoji="💬" msg="No hay solicitudes activas aún." />
+                ) : solicitudesActivas.map(sol => (
+                  <div
+                    key={sol.id ?? sol.Id}
+                    className="w-full flex items-center gap-4 bg-[var(--color-luna-800)] p-4 rounded-2xl border border-white/10 text-left"
                   >
                     <div className="w-12 h-12 rounded-full bg-[var(--color-sol-500)]/20 flex items-center justify-center text-xl shrink-0">
                       🐾
                     </div>
                     <div className="flex-1 overflow-hidden">
-                      <p className="font-bold text-[var(--color-luna-100)] truncate">{chat.titulo}</p>
-                      <p className="text-xs text-[var(--color-luna-300)] truncate">Dueño: {chat.dueno}</p>
+                      <p className="font-bold text-[var(--color-luna-100)] truncate">{nombreServicio(sol)} - Mascota #{sol.mascota_id}</p>
+                      <p className="text-xs text-[var(--color-luna-300)] truncate">Dueño #{sol.dueno_id ?? sol.DuenoId}</p>
                     </div>
-                    <span className="text-xs text-[var(--color-luna-400)] shrink-0">{chat.fecha}</span>
-                  </button>
+                    <span className="text-xs text-[var(--color-luna-400)] shrink-0">{sol.fecha_inicio ? new Date(sol.fecha_inicio).toLocaleDateString([], { month: 'short', day: 'numeric' }) : ''}</span>
+                  </div>
                 ))}
               </div>
             )}
@@ -229,28 +224,37 @@ export default function AdminDashboard() {
                 {usuarios.length === 0 ? (
                   <EmptyState emoji="👥" msg="No hay usuarios registrados." />
                 ) : usuarios.map(u => (
-                  <div key={u.Id} className="bg-[var(--color-luna-800)] rounded-2xl border border-white/10 p-4 flex items-center justify-between gap-3">
-                    <div className="flex items-center gap-3 overflow-hidden">
+                  <div key={u.id} className="bg-[var(--color-luna-800)] rounded-2xl border border-white/10 p-4 grid grid-cols-2 sm:grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-3">
+                    <div className="col-span-2 sm:col-span-1 min-w-0 flex items-center gap-3">
                       <div className="w-10 h-10 rounded-full bg-[var(--color-luna-600)] flex items-center justify-center text-lg shrink-0">
-                        {(u.NombreCompleto || u.PrimerNombre || u.NombreUsuario || '?').charAt(0)}
+                        {(u.NombreCompleto || u.PrimerNombre || u.nombre_usuario || u.NombreUsuario || '?').charAt(0)}
                       </div>
                       <div className="overflow-hidden">
                         <p className="font-bold text-[var(--color-luna-100)] truncate">
-                          {u.NombreCompleto || u.PrimerNombre || u.NombreUsuario}
+                          {u.NombreCompleto || u.PrimerNombre || u.nombre_usuario || u.NombreUsuario}
                         </p>
                         <p className="text-xs text-[var(--color-luna-400)]">
-                          ID {u.Id} &nbsp;·&nbsp;
-                          <span className={`font-bold ${(u.Rol || '').toLowerCase() === 'admin' ? 'text-[var(--color-sol-400)]' : 'text-[var(--color-luna-300)]'}`}>
-                            {u.Rol || 'dueno'}
+                          ID {u.id} &nbsp;·&nbsp;
+                          <span className={`font-bold ${(u.rol || '').toLowerCase() === 'admin' ? 'text-[var(--color-sol-400)]' : 'text-[var(--color-luna-300)]'}`}>
+                            {u.rol}
                           </span>
-                          &nbsp;·&nbsp; {u.CorreoElectronico}
+                          &nbsp;·&nbsp; <span className="break-all">{u.correo_electronico}</span>
                         </p>
                       </div>
                     </div>
-                    {u.Id !== usuario?.Id && (
+                    {usuario?.rol === 'Admin' && u.id !== usuario.id && (
+                      <select aria-label={`Rol de ${u.nombre_usuario}`} value={u.rol}
+                        className="min-w-0 min-h-11 rounded-lg bg-[var(--color-luna-800)]"
+                        onChange={e => cambiarRol(u.id, e.target.value)}>
+                        <option value="dueno">Dueño</option>
+                        <option value="cuidador">Cuidador</option>
+                        <option value="Admin">Administrador</option>
+                      </select>
+                    )}
+                    {usuario?.rol === 'Admin' && u.id !== usuario.id && (
                       <button
-                        onClick={() => eliminarUsuario(u.Id)}
-                        className="shrink-0 px-3 py-1.5 bg-red-500/20 text-red-400 hover:bg-red-500 hover:text-white rounded-lg font-bold text-sm transition-colors"
+                        onClick={() => eliminarUsuario(u.id)}
+                        className="min-h-11 px-3 py-1.5 bg-red-500/20 text-red-400 hover:bg-red-500 hover:text-white rounded-lg font-bold text-sm transition-colors"
                       >
                         Eliminar
                       </button>
@@ -261,6 +265,7 @@ export default function AdminDashboard() {
             )}
 
             {/* ── GANANCIAS ── */}
+            {tabActiva === 'tarifas' && <AdministrarTarifas />}
             {tabActiva === 'ganancias' && (
               <div className="flex flex-col items-center justify-center py-24 gap-4">
                 <span className="text-7xl">💰</span>

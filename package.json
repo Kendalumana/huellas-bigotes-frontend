@@ -10,6 +10,7 @@
   },
   "dependencies": {
     "@hookform/resolvers": "^5.4.0",
+    "@ionic/react": "^9.0.11",
     "axios": "^1.16.1",
     "lucide-react": "^1.16.0",
     "react": "^18.2.0",

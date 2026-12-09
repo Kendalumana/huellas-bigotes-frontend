@@ -1,3 +1,4 @@
+import FotoMascota from './FotoMascota';
 import React, { useState } from 'react';
 import { X, Heart, MessageCircle } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
@@ -30,8 +31,9 @@ function HeroPlaceholder({ especie }) {
   );
 }
 
-export default function DetalleMascota({ mascota, onClose }) {
+export default function DetalleMascota({ mascota, onClose, onEditar, onEliminar, eliminando, errorEliminar }) {
   const [like, setLike] = useState(false);
+  const [confirmarEliminar, setConfirmarEliminar] = useState(false);
   const navigate = useNavigate();
 
   if (!mascota) return null;
@@ -49,8 +51,9 @@ export default function DetalleMascota({ mascota, onClose }) {
       {/* Hero Image */}
       <div className="w-full h-[50vh] relative">
         {mascota.UrlImagen ? (
-          <img 
-            src={mascota.UrlImagen} 
+          <FotoMascota
+            mascotaId={mascota.id ?? mascota.Id}
+            imagen={mascota.UrlImagen}
             alt={mascota.Nombre} 
             className="w-full h-full object-cover"
           />
@@ -108,6 +111,27 @@ export default function DetalleMascota({ mascota, onClose }) {
         </div>
 
         {/* Descripción */}
+        {onEditar && (
+          <button type="button" onClick={onEditar} className="w-full rounded-2xl bg-[var(--color-luna-300)] px-4 py-3 font-semibold text-[var(--color-luna-900)]">
+            Editar mascota
+          </button>
+        )}
+        {onEliminar && (
+          <div className="flex flex-col gap-2">
+            {!confirmarEliminar ? (
+              <button type="button" onClick={() => setConfirmarEliminar(true)} className="w-full rounded-2xl border border-red-400/50 px-4 py-3 text-red-200">Eliminar mascota</button>
+            ) : (
+              <div className="rounded-2xl border border-red-400/50 p-4">
+                <p>¿Eliminar a {mascota.Nombre}? Esta acción no se puede deshacer.</p>
+                <div className="mt-3 flex gap-3">
+                  <button type="button" disabled={eliminando} onClick={onEliminar} className="rounded-xl bg-red-600 px-4 py-2 text-white disabled:opacity-50">{eliminando ? 'Eliminando...' : 'Sí, eliminar'}</button>
+                  <button type="button" disabled={eliminando} onClick={() => setConfirmarEliminar(false)} className="rounded-xl border border-white/30 px-4 py-2">Cancelar</button>
+                </div>
+              </div>
+            )}
+            {errorEliminar && <p role="alert" className="text-sm text-red-300">{errorEliminar}</p>}
+          </div>
+        )}
         <div>
           <h4 className="text-[var(--color-luna-300)] font-medium mb-2 text-sm uppercase tracking-wider">Acerca de {mascota.Nombre}</h4>
           <p className="text-[var(--color-luna-100)]/80 leading-relaxed font-light text-sm">

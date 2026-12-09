@@ -1,11 +1,13 @@
+import { nombreServicio } from './nombreServicio';
 import React from 'react';
 import { MessageCircle, Clock, CalendarDays, Info } from 'lucide-react';
 import Button from '../ui/Button';
 
 export default function TarjetaSuscripcion({ suscripcion, onChatClick, onVerDetalle }) {
   const sId       = suscripcion.Id       || suscripcion.id;
-  const sEstado   = suscripcion.Estado   || suscripcion.estado   || 'Pendiente';
-  const sServicio = suscripcion.Servicio || suscripcion.servicio || 'Servicio';
+  const estado = (suscripcion.estado || suscripcion.Estado || 'pendiente').toLowerCase();
+  const sEstado = estado === 'aprobado' ? 'Activa' : estado[0].toUpperCase() + estado.slice(1);
+  const sServicio = nombreServicio(suscripcion);
   const sMascota  = suscripcion.NombreMascota || suscripcion.nombre_mascota || '';
   const sFecha    = suscripcion.FechaInicio   || suscripcion.fecha_inicio   || '';
   const sFrecuencia = suscripcion.Frecuencia  || suscripcion.frecuencia     || null;
@@ -33,7 +35,7 @@ export default function TarjetaSuscripcion({ suscripcion, onChatClick, onVerDeta
     'Guardería':       '🌙',
   };
 
-  const sty = cfgEstado[sEstado] || cfgEstado.Pendiente;
+  const sty = cfgEstado[sEstado] || cfgEstado.Finalizada;
 
   return (
     <div
@@ -51,7 +53,7 @@ export default function TarjetaSuscripcion({ suscripcion, onChatClick, onVerDeta
               {sServicio}
             </h3>
             <p className="text-sm text-[var(--color-luna-300)] opacity-80">
-              {sMascota ? `Para ${sMascota}` : 'Sin mascota asignada'}
+              {sMascota ? `Para ${sMascota}` : `Mascota #${suscripcion.mascota_id ?? suscripcion.MascotaId}`}
             </p>
           </div>
         </div>

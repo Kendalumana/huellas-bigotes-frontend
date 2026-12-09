@@ -1,3 +1,6 @@
+import { nombreServicio } from './nombreServicio';
+import { fotoUrl } from '../../servicios/conexion.js';
+import FotoMascota from '../mascotas/FotoMascota';
 import React from 'react';
 import {
   X, Calendar, Clock, User, Heart, Shield,
@@ -27,7 +30,7 @@ function Avatar({ src, nombre, size = 'md' }) {
     ? 'w-16 h-16 text-2xl'
     : 'w-11 h-11 text-base';
   if (src) {
-    return <img src={src} alt={nombre} className={`${cls} rounded-full object-cover border-2 border-white/10 shrink-0`} />;
+    return <img src={fotoUrl(src)} alt={nombre} className={`${cls} rounded-full object-cover border-2 border-white/10 shrink-0`} />;
   }
   return (
     <div className={`${cls} rounded-full bg-[var(--color-luna-700)] border-2 border-[var(--color-luna-500)]/30 flex items-center justify-center font-bold text-[var(--color-luna-100)] shrink-0`}>
@@ -106,7 +109,7 @@ export default function ModalDetallesSuscripcion({ suscripcionId, onCerrar, onIr
 
           {!cargando && datos && (() => {
             const { suscripcion, cuidador, dueno, mascota } = datos;
-            const servicio = suscripcion.Notas?.match(/Contratación de ([^.]+)/)?.[1] || 'Servicio';
+            const servicio = nombreServicio(suscripcion);
             const precio = suscripcion.Precio || suscripcion.precio;
 
             return (
@@ -124,7 +127,7 @@ export default function ModalDetallesSuscripcion({ suscripcionId, onCerrar, onIr
                   {/* Cuidador */}
                   <div className="flex items-center gap-3 mb-3">
                     <Avatar
-                      src={cuidador?.FotoPerfil || cuidador?.foto_perfil}
+                      src={fotoUrl(cuidador?.FotoPerfil || cuidador?.foto_perfil)}
                       nombre={cuidador?.NombreUsuario || cuidador?.nombre_usuario}
                     />
                     <div className="flex-1 min-w-0">
@@ -146,7 +149,7 @@ export default function ModalDetallesSuscripcion({ suscripcionId, onCerrar, onIr
                   {/* Dueño */}
                   <div className="flex items-center gap-3">
                     <Avatar
-                      src={dueno?.FotoPerfil || dueno?.foto_perfil}
+                      src={fotoUrl(dueno?.FotoPerfil || dueno?.foto_perfil)}
                       nombre={dueno?.NombreUsuario || dueno?.nombre_usuario}
                     />
                     <div className="flex-1 min-w-0">
@@ -170,8 +173,9 @@ export default function ModalDetallesSuscripcion({ suscripcionId, onCerrar, onIr
                     <p className="text-[10px] uppercase tracking-wider text-white/40 font-semibold mb-3">Mascota</p>
                     <div className="flex items-center gap-3">
                       {mascota.UrlImagen || mascota.url_imagen ? (
-                        <img
-                          src={mascota.UrlImagen || mascota.url_imagen}
+                        <FotoMascota
+                          mascotaId={mascota.id ?? mascota.Id}
+                          imagen={mascota.UrlImagen || mascota.url_imagen}
                           alt={mascota.Nombre || mascota.nombre}
                           className="w-14 h-14 rounded-2xl object-cover border border-white/10 shrink-0"
                         />

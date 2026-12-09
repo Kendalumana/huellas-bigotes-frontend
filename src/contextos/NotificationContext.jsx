@@ -1,3 +1,4 @@
+import { socketUrl } from '../servicios/conexion.js';
 import React, { createContext, useContext, useEffect, useState } from 'react';
 import { useAuth } from './AuthContext'; // Traemos la mochila de la sesión
 
@@ -8,37 +9,45 @@ export function NotificationProvider({ children }) {
   // Sacamos al usuario logueado de la mochila de Auth
   const { usuario, token } = useAuth();
   
-  const [notificacion, setNotificacion] = useState(null);
+  const [notificaciones, setNotificaciones] = useState([]);
+  const notificacion = notificaciones[0] || null;
 
   useEffect(() => {
     if (!usuario || !token) return;
     const personaId = usuario.id || usuario.Id;
     if (!personaId) return;
 
-    const ws = new WebSocket(`ws://127.0.0.1:8000/ws/notificaciones/${personaId}?token=${token}`);
+    let ws;
+    let temporizador;
+    let activo = true;
+    setNotificaciones([]);
 
-    // Cuando se conecta con éxito:
-    ws.onopen = () => console.log("📡 Walkie-talkie conectado para:", usuario.nombre_usuario);
-
-    // 3. Cuando el backend nos grita por el walkie-talkie:
-    ws.onmessage = (event) => {
-      // Leemos el mensaje que nos mandó el backend
-      const data = JSON.parse(event.data);
-      console.log("¡Mensaje recibido!", data);
-      
-      // Guardamos el mensaje en el estado, eso hará que el popup aparezca
-      setNotificacion(data);
+    const conectar = () => {
+      ws = new WebSocket(socketUrl(`/ws/notificaciones/${personaId}`, token));
+      ws.onmessage = (event) => {
+        try {
+          const data = JSON.parse(event.data);
+          setNotificaciones(actuales => [...actuales, data]);
+        } catch {
+          console.error('Notificación inválida');
+        }
+      };
+      ws.onclose = () => {
+        if (activo) temporizador = setTimeout(conectar, 3000);
+      };
     };
+    conectar();
 
-    // Si se desconecta:
-    ws.onclose = () => console.log("🔇 Walkie-talkie apagado");
-
-    // 4. Regla de limpieza: Si el usuario cierra sesión, apagamos el walkie-talkie
-    return () => ws.close();
-  }, [usuario]); // Esto se vuelve a ejecutar si el usuario cambia
+    return () => {
+      activo = false;
+      clearTimeout(temporizador);
+      ws?.close();
+      setNotificaciones([]);
+    };
+  }, [usuario?.id, usuario?.Id, token]);
 
   // Función para cerrar el popup cuando le demos al botón de "Aceptar"
-  const cerrarPopup = () => setNotificacion(null);
+  const cerrarPopup = () => setNotificaciones(actuales => actuales.slice(1));
 
   return (
     <NotificationContext.Provider value={{ notificacion }}>

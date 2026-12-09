@@ -10,7 +10,7 @@ export default function Login() {
   const [errores, setErrores] = useState({});
   const [errorGlobal, setErrorGlobal] = useState('');
   const [cargando, setCargando] = useState(false);
-  const { login } = useAuth();
+  const { login, avisoSesion } = useAuth();
   const navigate = useNavigate();
 
   const actualizar = (e) => {
@@ -51,7 +51,7 @@ export default function Login() {
   };
 
   return (
-    <div className="h-[100dvh] bg-[var(--color-luna-900)] flex flex-col items-center justify-center p-6 text-white overflow-y-auto">
+    <div className="min-h-[100dvh] bg-[var(--color-luna-900)] flex flex-col items-center justify-center p-6 text-white overflow-y-auto">
       
       {/* Toast Error Global */}
       <div className={`fixed top-10 left-1/2 -translate-x-1/2 z-50 transition-all duration-300 w-[90%] max-w-sm ${errorGlobal ? 'translate-y-0 opacity-100' : '-translate-y-20 opacity-0 pointer-events-none'}`}>
@@ -60,7 +60,7 @@ export default function Login() {
         </div>
       </div>
 
-      <div className="w-full max-w-sm flex flex-col gap-8 pb-32">
+      <div className="w-full max-w-sm flex flex-col gap-6 py-4">
         {/* Header */}
         <div className="text-center flex flex-col items-center">
           <div className="w-16 h-16 rounded-3xl bg-[var(--color-luna-300)]/20 flex items-center justify-center mb-4">
@@ -68,6 +68,7 @@ export default function Login() {
           </div>
           <h1 className="text-3xl font-bold font-['Outfit'] text-[var(--color-luna-100)] mb-2">¡Hola de nuevo!</h1>
           <p className="text-[var(--color-luna-300)] font-light">Ingresa a tu cuenta para continuar</p>
+          {avisoSesion && <p role="status" className="mt-3 text-sm text-amber-200">{avisoSesion}</p>}
         </div>
 
         {/* Formulario */}

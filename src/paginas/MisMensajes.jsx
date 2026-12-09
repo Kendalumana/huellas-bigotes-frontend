@@ -9,9 +9,13 @@ export default function MisMensajes() {
   const { usuario } = useAuth();
   const [chats, setChats] = useState([]);
   const [cargando, setCargando] = useState(true);
+  const [errorCarga, setErrorCarga] = useState('');
+  const [intento, setIntento] = useState(0);
 
   useEffect(() => {
     const fetchChats = async () => {
+      setCargando(true);
+      setErrorCarga('');
       try {
         const res = await api.get('/suscripciones/');
         // Cada suscripción es una conversación
@@ -54,13 +58,14 @@ export default function MisMensajes() {
         setChats(chatsFormateados);
       } catch (error) {
         console.error("Error al obtener los chats/suscripciones", error);
+        setErrorCarga('No se pudieron cargar los mensajes. Revisá la conexión e intentá de nuevo.');
       } finally {
         setCargando(false);
       }
     };
 
     fetchChats();
-  }, []);
+  }, [intento, usuario?.id]);
 
   return (
     <div className="min-h-screen bg-[var(--color-luna-900)] text-white relative pb-28">
@@ -74,6 +79,8 @@ export default function MisMensajes() {
             <div className="w-10 h-10 border-4 border-[var(--color-luna-300)] border-t-transparent rounded-full animate-spin mb-4"></div>
             <p className="text-sm text-[var(--color-luna-300)] opacity-70">Cargando tus mensajes...</p>
           </div>
+        ) : errorCarga ? (
+          <div role="alert" className="text-center text-red-200 space-y-3"><p>{errorCarga}</p><button onClick={() => setIntento(i => i + 1)} className="underline">Reintentar</button></div>
         ) : chats.length === 0 ? (
           <div className="flex flex-col items-center justify-center text-center mt-12 px-6">
             <span className="text-6xl mb-4 opacity-50">📭</span>

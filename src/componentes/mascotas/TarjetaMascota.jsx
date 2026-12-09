@@ -1,3 +1,4 @@
+import FotoMascota from './FotoMascota';
 import React from 'react';
 
 // Mapa de emoji por especie
@@ -41,8 +42,9 @@ export default function TarjetaMascota({ mascota, onClick }) {
       {/* Imagen (Aspect Ratio 4:5) */}
       <div className="w-full aspect-[4/5] bg-[var(--color-luna-700)] overflow-hidden">
         {mascota.UrlImagen ? (
-          <img 
-            src={mascota.UrlImagen} 
+          <FotoMascota
+            mascotaId={mascota.id ?? mascota.Id}
+            imagen={mascota.UrlImagen}
             alt={mascota.Nombre} 
             className="w-full h-full object-cover"
           />

@@ -11,16 +11,20 @@ import { useAuth } from '../../contextos/AuthContext';
 const TOTAL_STEPS = 3;
 
 const registroSchema = z.object({
-  username: z.string().min(3, 'El nombre de usuario debe tener al menos 3 caracteres'),
-  email: z.string().email('Ingresa un correo electrónico válido (ej: maria@ejemplo.com)'),
-  password: z.string().min(6, 'La contraseña debe tener al menos 6 caracteres'),
+  rol: z.enum(['dueno', 'cuidador']),
+  username: z.string().trim().min(3, 'El nombre de usuario debe tener al menos 3 caracteres').regex(/^\S+$/, 'El nombre de usuario no puede contener espacios'),
+  email: z.string().trim().email('Ingresa un correo electrónico válido (ej: maria@ejemplo.com)'),
+  password: z.string().refine(val => Array.from(val).length >= 6, 'La contraseña debe tener al menos 6 caracteres')
+    .refine(val => val.trim().length > 0, 'La contraseña no puede estar vacía')
+    .refine(val => !val.includes('\0'), 'La contraseña contiene un carácter no permitido')
+    .refine(val => new TextEncoder().encode(val).length <= 72, 'La contraseña no puede superar 72 bytes'),
   cedula: z.string()
     .transform(val => val.replace(/[^0-9]/g, ''))
     .refine(val => val.length === 9, 'Cédula física debe tener exactamente 9 dígitos numéricos'),
   telefono: z.string()
     .transform(val => val.replace(/[^0-9]/g, ''))
     .refine(val => val.length === 8, 'Teléfono debe tener exactamente 8 dígitos'),
-  direccion: z.string().min(10, 'Por favor ingresa una dirección más detallada (mínimo 10 caracteres)'),
+  direccion: z.string().trim().min(10, 'Por favor ingresa una dirección más detallada (mínimo 10 caracteres)'),
 });
 
 export default function Registro() {
@@ -39,6 +43,7 @@ export default function Registro() {
     resolver: zodResolver(registroSchema),
     mode: 'onTouched',
     defaultValues: {
+      rol: 'dueno',
       username: '', email: '', password: '', cedula: '', telefono: '', direccion: ''
     }
   });
@@ -46,7 +51,7 @@ export default function Registro() {
   const avanzar = async () => {
     setErrorServidor('');
     let camposAValidar = [];
-    if (step === 1) camposAValidar = ['username', 'email', 'password'];
+    if (step === 1) camposAValidar = ['username', 'email', 'password', 'rol'];
     if (step === 2) camposAValidar = ['cedula'];
     
     const isValid = await trigger(camposAValidar);
@@ -68,6 +73,9 @@ export default function Registro() {
       navigate('/mis-mascotas');
     } else {
       setErrorServidor(res.mensaje);
+      const mensaje = res.mensaje.toLowerCase();
+      if (mensaje.includes('cédula')) setStep(2);
+      else if (mensaje.includes('usuario') || mensaje.includes('correo') || mensaje.includes('contraseña') || mensaje.includes('cuenta')) setStep(1);
     }
   };
 
@@ -79,6 +87,12 @@ export default function Registro() {
         <p className="text-[var(--color-luna-300)] font-light text-sm">Dinos cómo quieres llamarte y tu correo para empezar.</p>
       </div>
       <div>
+        <label className="block mb-4">Tipo de cuenta
+          <select className="block w-full rounded-lg p-2 bg-[var(--color-luna-800)]" {...register('rol')}>
+            <option value="dueno">Dueño de mascota</option>
+            <option value="cuidador">Cuidador</option>
+          </select>
+        </label>
         <Input label="Nombre de Usuario" placeholder="Ej: maria_cr" error={errors.username?.message} {...register('username')} />
         <p className="text-[10px] text-[var(--color-luna-300)]/80 mt-1 pl-1">Tu apodo único en la aplicación. Sin espacios.</p>
       </div>
@@ -97,9 +111,9 @@ export default function Registro() {
   const renderPaso2 = () => (
     <div className="flex flex-col gap-5 animate-in fade-in slide-in-from-right-8 duration-300">
       <div className="mb-2">
-        <h2 className="text-2xl font-bold font-['Outfit'] text-[var(--color-luna-100)]">¡Ahorra tiempo! ⚡</h2>
+        <h2 className="text-2xl font-bold font-['Outfit'] text-[var(--color-luna-100)]">Tu identificación</h2>
         <p className="text-[var(--color-luna-300)] font-light text-sm leading-relaxed">
-          Escribe tu cédula y nosotros **completamos tu nombre real automáticamente** usando el Registro Civil. ¡Así te ahorras escribir todo!
+          Ingresa tu número de cédula para completar el registro.
         </p>
       </div>
       <div>
@@ -111,10 +125,10 @@ export default function Registro() {
       <div className="bg-[var(--color-luna-300)]/10 border border-[var(--color-luna-300)]/30 rounded-2xl p-4 flex gap-3 mt-2 items-start">
         <CheckCircle2 className="text-[var(--color-luna-300)] shrink-0 mt-0.5" size={20} />
         <p className="text-xs text-[var(--color-luna-100)]/80 leading-relaxed">
-          Tu cédula se verifica de forma 100% segura, privada y gratuita.
+          Revisamos el formato y que la cédula no esté registrada. No se consulta el Registro Civil.
         </p>
       </div>
-      <Button type="button" onClick={avanzar} className="mt-4">Verificar y Continuar ➜</Button>
+      <Button type="button" onClick={avanzar} className="mt-4">Continuar ➜</Button>
     </div>
   );
 

@@ -1,8 +1,10 @@
+import { apiOrigen } from './conexion.js';
 import axios from 'axios';
+import { invalidarSesionSiCorresponde } from './sesion.js';
 
 // Configuración base de Axios
 const api = axios.create({
-  baseURL: 'http://127.0.0.1:8000', // URL del backend de FastAPI
+  baseURL: apiOrigen, // URL del backend de FastAPI
   headers: {
     'Content-Type': 'application/json',
   },
@@ -12,7 +14,7 @@ const api = axios.create({
 api.interceptors.request.use(
   (config) => {
     const token = localStorage.getItem('auth_token');
-    if (token) {
+    if (token && !config.sinAutenticacion && !config.headers.get('Authorization')) {
       config.headers.Authorization = `Bearer ${token}`;
     }
     return config;
@@ -22,15 +24,10 @@ api.interceptors.request.use(
   }
 );
 
-// Interceptor para manejar errores globalmente (opcional)
 api.interceptors.response.use(
   (response) => response,
   (error) => {
-    if (error.response?.status === 401) {
-      // Si el token expira o es inválido, podríamos redirigir al login
-      localStorage.removeItem('auth_token');
-      // window.location.href = '/login'; // Descomentar si queremos forzar la salida
-    }
+    invalidarSesionSiCorresponde(error, localStorage, () => window.dispatchEvent(new Event('huellas:sesion-vencida')));
     return Promise.reject(error);
   }
 );

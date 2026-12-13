@@ -42,7 +42,8 @@ export default function Chat() {
   const [estadoConexion, setEstadoConexion] = useState('conectando');
   const [nuevoMensaje, setNuevoMensaje] = useState('');
   const [suscripcion, setSuscripcion] = useState(null);
-  const [otroUsuario, setOtroUsuario] = useState(null); // datos del interlocutor
+  const [otroUsuario, setOtroUsuario] = useState(null);
+  const [mostrarPerfil, setMostrarPerfil] = useState(false); // datos del interlocutor
   const [estadoOtro, setEstadoOtro] = useState(null);
   const mensajesFinRef = useRef(null);
   const imagenRef = useRef(null);
@@ -265,7 +266,11 @@ export default function Chat() {
             <ChevronLeft size={24} />
           </button>
 
-          <div className="flex items-center gap-3">
+          <button
+            type="button"
+            onClick={() => otroUsuario && setMostrarPerfil(true)}
+            className="flex items-center gap-3 text-left hover:opacity-90 transition cursor-pointer"
+          >
             <div className="relative">
               {fotoOtro ? (
                 <img
@@ -293,7 +298,7 @@ export default function Chat() {
                 {{ conectado: 'Chat conectado', conectando: 'Conectando chat…', reconectando: 'Reconectando chat…', sin_acceso: 'No se pudo acceder al chat' }[estadoConexion]}
               </span>
             </div>
-          </div>
+          </button>
         </div>
 
         <button className="p-2 rounded-full hover:bg-white/10 transition text-white/70">
@@ -396,6 +401,9 @@ export default function Chat() {
           </button>
         </form>
       </footer>
+      {mostrarPerfil && (
+        <ModalPerfilPersona persona={otroUsuario} onCerrar={() => setMostrarPerfil(false)} />
+      )}
     </div>
   );
 }

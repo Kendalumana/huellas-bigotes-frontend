@@ -1,7 +1,6 @@
 import FotoMascota from './FotoMascota';
 import React, { useState } from 'react';
-import { X, Heart, MessageCircle } from 'lucide-react';
-import { useNavigate } from 'react-router-dom';
+import { X, Heart } from 'lucide-react';
 
 const EMOJI_POR_ESPECIE = {
   Perro: '🐕',
@@ -34,9 +33,12 @@ function HeroPlaceholder({ especie }) {
 export default function DetalleMascota({ mascota, onClose, onEditar, onEliminar, eliminando, errorEliminar }) {
   const [like, setLike] = useState(false);
   const [confirmarEliminar, setConfirmarEliminar] = useState(false);
-  const navigate = useNavigate();
 
   if (!mascota) return null;
+
+  const edadTexto = mascota.Edad > 0 && mascota.Edad < 1
+    ? `${Math.max(1, Math.round(mascota.Edad * 12))} ${Math.round(mascota.Edad * 12) === 1 ? 'mes' : 'meses'}`
+    : `${mascota.Edad} ${mascota.Edad === 1 ? 'año' : 'años'}`;
 
   return (
     <div className="fixed inset-0 z-50 flex flex-col bg-[var(--color-luna-900)] overflow-y-auto animate-in fade-in slide-in-from-bottom-10 duration-300">
@@ -78,15 +80,6 @@ export default function DetalleMascota({ mascota, onClose, onEditar, onEliminar,
             >
               <Heart size={20} fill={like ? "currentColor" : "none"} />
             </button>
-            <button 
-              onClick={() => {
-                onClose();
-                navigate('/mensajes');
-              }}
-              className="p-3 rounded-full bg-[var(--color-luna-300)] text-[var(--color-luna-900)] border border-[var(--color-luna-300)] hover:bg-[var(--color-luna-100)] hover:scale-105 active:scale-95 transition-all duration-300 shadow-[0_0_15px_rgba(84,172,191,0.5)]"
-            >
-              <MessageCircle size={20} />
-            </button>
           </div>
         </div>
 
@@ -94,7 +87,7 @@ export default function DetalleMascota({ mascota, onClose, onEditar, onEliminar,
         <div className="grid grid-cols-2 gap-4">
           <div className="bg-white/5 rounded-2xl p-4 border border-white/5 flex flex-col items-center justify-center">
             <span className="text-xs text-[var(--color-luna-300)] uppercase tracking-wider mb-1">Edad</span>
-            <span className="font-semibold text-[var(--color-luna-100)]">{mascota.Edad} años</span>
+            <span className="font-semibold text-[var(--color-luna-100)]">{edadTexto}</span>
           </div>
           <div className="bg-white/5 rounded-2xl p-4 border border-white/5 flex flex-col items-center justify-center">
             <span className="text-xs text-[var(--color-luna-300)] uppercase tracking-wider mb-1">Peso</span>

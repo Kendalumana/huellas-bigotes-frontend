@@ -102,6 +102,18 @@ export default function Login() {
           <Button type="submit" disabled={cargando} className="mt-2">
             {cargando ? 'Verificando...' : 'Entrar'}
           </Button>
+          {cargando && (
+            <div className="space-y-2 pt-1">
+              <div className="w-full h-1.5 bg-white/10 rounded-full overflow-hidden">
+                <div className="h-full w-1/2 bg-[var(--color-luna-300)] rounded-full animate-pulse" />
+              </div>
+              {/* AVISO_RENDER_COLD_START: Eliminar este bloque cuando el backend esté en un servidor permanente */}
+              <p className="text-xs text-center text-[var(--color-luna-300)]/80">
+                Conectando con el servidor... Puede tardar hasta 30 segundos si estuvo inactivo.
+              </p>
+              {/* FIN_AVISO_RENDER_COLD_START */}
+            </div>
+          )}
         </form>
 
         {/* Separador */}

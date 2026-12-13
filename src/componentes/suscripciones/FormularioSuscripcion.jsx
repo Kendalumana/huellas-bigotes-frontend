@@ -254,7 +254,7 @@ export default function FormularioSuscripcion({ mascotas = [], onCerrar, onGuard
               ) : errorCuidadores ? (
                 <div role="alert" className="text-red-300 text-sm">{errorCuidadores}</div>
               ) : cuidadores.length === 0 ? (
-                <div className="text-center p-4 text-white/50 bg-white/5 rounded-xl border border-white/10">No hay {etiquetaOtraParte}s disponibles en este momento.</div>
+                <div className="text-center p-4 text-white/50 bg-white/5 rounded-xl border border-white/10">No hay cuidadores disponibles en este momento.</div>
               ) : (
                 cuidadores.map(cuidador => {
                   const cid    = cuidador.id || cuidador.Id;

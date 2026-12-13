@@ -18,6 +18,9 @@ const esquemaMascota = z.object({
 const ESPECIES = ['Perro', 'Gato', 'Conejo', 'Ave', 'Otro'];
 
 export default function FormularioMascota({ onCerrar, onGuardar, mascota = null }) {
+  const edadInicial = mascota?.edad ?? mascota?.Edad;
+  const esMesesInicial = typeof edadInicial === 'number' && edadInicial > 0 && edadInicial < 1;
+  const [unidadEdad, setUnidadEdad] = useState(esMesesInicial ? 'meses' : 'anos');
   const [fotoArchivo, setFotoArchivo] = useState(null);
   const [cargando, setCargando] = useState(false);
   const [errorGuardado, setErrorGuardado] = useState('');
@@ -35,7 +38,7 @@ export default function FormularioMascota({ onCerrar, onGuardar, mascota = null 
     resolver: zodResolver(esquemaMascota),
     defaultValues: {
       Nombre: mascota?.nombre ?? mascota?.Nombre ?? '',
-      Edad: mascota?.edad ?? mascota?.Edad ?? '',
+      Edad: esMesesInicial ? Math.max(1, Math.round(edadInicial * 12)) : (edadInicial ?? ''),
       Peso: mascota?.peso ?? mascota?.Peso ?? '',
       Especie: mascota?.especie ?? mascota?.Especie ?? 'Perro',
       Raza: mascota?.raza ?? mascota?.Raza ?? '',
@@ -57,9 +60,12 @@ export default function FormularioMascota({ onCerrar, onGuardar, mascota = null 
     setErrorGuardado('');
     let datosGuardados = false;
     try {
+      const edadEnAnos = unidadEdad === 'meses'
+        ? Math.max(0.01, Number((data.Edad / 12).toFixed(2)))
+        : data.Edad;
       const datos = {
         nombre: data.Nombre,
-        edad: data.Edad,
+        edad: edadEnAnos,
         peso: data.Peso,
         especie: data.Especie,
         raza: data.Raza,
@@ -161,15 +167,37 @@ export default function FormularioMascota({ onCerrar, onGuardar, mascota = null 
             {...register('Raza')}
           />
 
-          <div className="grid grid-cols-2 gap-4">
-            <Input
-              label="Edad (años)"
-              type="number"
-              step="any"
-              placeholder="Ej: 3"
-              error={errors.Edad?.message}
-              {...register('Edad')}
-            />
+          <div className="grid grid-cols-2 gap-4 items-start">
+            <div className="flex flex-col gap-2">
+              <div className="flex items-center justify-between gap-2">
+                <label className="text-xs font-semibold uppercase tracking-wider text-[var(--color-luna-300)]">
+                  Edad
+                </label>
+                <div className="flex rounded-lg bg-white/5 border border-white/10 p-0.5 text-[11px]">
+                  <button
+                    type="button"
+                    onClick={() => setUnidadEdad('anos')}
+                    className={`px-2 py-0.5 rounded-md font-semibold transition ${unidadEdad === 'anos' ? 'bg-[var(--color-luna-300)] text-[var(--color-luna-900)]' : 'text-white/60'}`}
+                  >
+                    Años
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setUnidadEdad('meses')}
+                    className={`px-2 py-0.5 rounded-md font-semibold transition ${unidadEdad === 'meses' ? 'bg-[var(--color-luna-300)] text-[var(--color-luna-900)]' : 'text-white/60'}`}
+                  >
+                    Meses
+                  </button>
+                </div>
+              </div>
+              <Input
+                type="number"
+                step={unidadEdad === 'meses' ? '1' : 'any'}
+                placeholder={unidadEdad === 'meses' ? 'Ej: 4' : 'Ej: 3'}
+                error={errors.Edad?.message}
+                {...register('Edad')}
+              />
+            </div>
             <Input
               label="Peso (kg)"
               type="number"

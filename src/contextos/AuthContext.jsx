@@ -6,7 +6,14 @@ const AuthContext = createContext();
 
 export function AuthProvider({ children }) {
   const [token, setToken] = useState(localStorage.getItem('auth_token') || null);
-  const [usuario, setUsuario] = useState(null);
+  const [usuario, setUsuario] = useState(() => {
+    try {
+      const guardado = localStorage.getItem('auth_user');
+      return guardado ? JSON.parse(guardado) : null;
+    } catch {
+      return null;
+    }
+  });
   const [cargandoAuth, setCargandoAuth] = useState(true);
   const [errorAuth, setErrorAuth] = useState('');
   const [avisoSesion, setAvisoSesion] = useState('');
@@ -16,6 +23,7 @@ export function AuthProvider({ children }) {
   useEffect(() => {
     const vencida = () => {
       tokenVerificado.current = null;
+      localStorage.removeItem('auth_user');
       setUsuario(null);
       setToken(null);
       setErrorAuth('');
@@ -54,6 +62,7 @@ export function AuthProvider({ children }) {
           if (vigente) {
             tokenVerificado.current = token;
             setUsuario(res.data);
+            localStorage.setItem('auth_user', JSON.stringify(res.data));
           }
         } catch (error) {
           if (vigente && error.response?.status !== 401) {
@@ -85,6 +94,7 @@ export function AuthProvider({ children }) {
         sinAutenticacion: true, headers: { Authorization: `Bearer ${newToken}` }
       });
       localStorage.setItem('auth_token', newToken);
+      localStorage.setItem('auth_user', JSON.stringify(resMe.data));
       tokenVerificado.current = newToken;
       setUsuario(resMe.data);
       setToken(newToken);
@@ -131,6 +141,7 @@ export function AuthProvider({ children }) {
     setAvisoSesion('');
     setCargandoAuth(false);
     localStorage.removeItem('auth_token');
+    localStorage.removeItem('auth_user');
   };
 
   const actualizarUsuario = (datos, nuevoToken) => {
@@ -139,7 +150,11 @@ export function AuthProvider({ children }) {
       tokenVerificado.current = nuevoToken;
       setToken(nuevoToken);
     }
-    setUsuario(actual => ({ ...actual, ...datos }));
+    setUsuario(actual => {
+      const actualizado = { ...actual, ...datos };
+      localStorage.setItem('auth_user', JSON.stringify(actualizado));
+      return actualizado;
+    });
   };
 
   return (

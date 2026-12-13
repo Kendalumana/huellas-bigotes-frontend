@@ -60,7 +60,9 @@ export default function TarjetaMascota({ mascota, onClick }) {
             {mascota.Nombre}
           </h3>
           <span className="bg-[var(--color-luna-300)]/20 text-[var(--color-luna-100)] text-xs font-medium px-2 py-1 rounded-full whitespace-nowrap">
-            {mascota.Edad} {mascota.Edad === 1 ? 'año' : 'años'}
+            {mascota.Edad > 0 && mascota.Edad < 1
+              ? `${Math.max(1, Math.round(mascota.Edad * 12))} ${Math.round(mascota.Edad * 12) === 1 ? 'mes' : 'meses'}`
+              : `${mascota.Edad} ${mascota.Edad === 1 ? 'año' : 'años'}`}
           </span>
         </div>
         <p className="text-sm font-['Inter'] text-[var(--color-luna-300)] opacity-80">

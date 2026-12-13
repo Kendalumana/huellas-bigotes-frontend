@@ -17,22 +17,43 @@ import Navegacion from './componentes/ui/Navegacion';
 // Pantalla de Carga Global (Splash Screen)
 function SplashScreen() {
   return (
-    <div className="min-h-screen bg-[var(--color-luna-900)] flex flex-col items-center justify-center text-[var(--color-luna-300)]">
-      <div className="w-24 h-24 bg-[var(--color-luna-300)]/20 rounded-full flex items-center justify-center mb-6 animate-bounce shadow-[0_0_30px_rgba(84,172,191,0.3)]">
+    <div className="min-h-screen bg-[var(--color-luna-900)] flex flex-col items-center justify-center px-6 text-[var(--color-luna-300)] gap-4">
+      <div className="w-24 h-24 bg-[var(--color-luna-300)]/20 rounded-full flex items-center justify-center animate-bounce shadow-[0_0_30px_rgba(84,172,191,0.3)]">
         <span className="text-5xl drop-shadow-md">🐾</span>
       </div>
       <p className="font-['Outfit'] font-bold tracking-widest uppercase animate-pulse">Huellas & Bigotes</p>
+      <div className="w-48 h-1.5 bg-white/10 rounded-full overflow-hidden">
+        <div className="h-full w-1/2 bg-[var(--color-luna-300)] rounded-full animate-[loadingBar_1.4s_ease-in-out_infinite]" />
+      </div>
+      {/* AVISO_RENDER_COLD_START: Eliminar este bloque cuando el backend esté en un servidor permanente */}
+      <p className="text-xs text-[var(--color-luna-300)]/75 text-center max-w-xs leading-relaxed">
+        Conectando con el servidor... Si estuvo inactivo, puede tardar hasta 30 segundos en iniciar.
+      </p>
+      {/* FIN_AVISO_RENDER_COLD_START */}
+      <style>{`
+        @keyframes loadingBar {
+          0% { transform: translateX(-100%); }
+          100% { transform: translateX(200%); }
+        }
+      `}</style>
     </div>
   );
 }
 
 function ErrorConexion({ mensaje, reintentar, salir }) {
   return <div className="min-h-screen bg-[var(--color-luna-900)] text-white flex items-center justify-center p-6">
-    <div role="alert" className="max-w-sm text-center space-y-4">
-      <p>{mensaje}</p>
-      <div className="flex justify-center gap-4">
-        <button onClick={reintentar} className="rounded-xl bg-[var(--color-luna-300)] px-4 py-2 font-bold text-[var(--color-luna-900)]">Reintentar</button>
-        <button onClick={salir} className="rounded-xl bg-white/10 px-4 py-2">Cerrar sesión</button>
+    <div role="alert" className="max-w-sm w-full bg-white/5 border border-white/10 rounded-3xl p-6 text-center space-y-4">
+      <div className="text-4xl">📡</div>
+      <h2 className="text-lg font-bold text-[var(--color-luna-100)]">Servidor sin respuesta</h2>
+      <p className="text-sm text-white/75">{mensaje}</p>
+      {/* AVISO_RENDER_COLD_START: Eliminar este bloque cuando el backend esté en un servidor permanente */}
+      <p className="text-xs text-[var(--color-luna-300)]/80">
+        Si el servidor estaba en reposo, puede tardar ~30 segundos en responder. Probá reintentar antes de cerrar sesión.
+      </p>
+      {/* FIN_AVISO_RENDER_COLD_START */}
+      <div className="flex justify-center gap-3 pt-1">
+        <button onClick={reintentar} className="rounded-xl bg-[var(--color-luna-300)] px-5 py-2.5 font-bold text-[var(--color-luna-900)]">Reintentar</button>
+        <button onClick={salir} className="rounded-xl bg-white/10 px-4 py-2.5 text-sm text-white/80">Cerrar sesión</button>
       </div>
     </div>
   </div>;

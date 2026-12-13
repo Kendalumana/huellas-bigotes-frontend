@@ -5,6 +5,7 @@ import { invalidarSesionSiCorresponde } from './sesion.js';
 // Configuración base de Axios
 const api = axios.create({
   baseURL: apiOrigen, // URL del backend de FastAPI
+  timeout: 45000, // Espera hasta 45s por si el servidor está despertando
   headers: {
     'Content-Type': 'application/json',
   },

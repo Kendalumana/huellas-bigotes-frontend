@@ -70,7 +70,7 @@ export default function Registro() {
     const res = await registro(data);
     setCargando(false);
     if (res.exito) {
-      navigate('/mis-mascotas');
+      navigate(data.rol === 'cuidador' ? '/suscripciones' : '/mis-mascotas');
     } else {
       setErrorServidor(res.mensaje);
       const mensaje = res.mensaje.toLowerCase();

@@ -1,6 +1,7 @@
 import { fotoUrl } from '../../servicios/conexion.js';
 import FotoMascota from '../mascotas/FotoMascota';
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
+import CalendarioDisponibilidad from './CalendarioDisponibilidad';
 import { X, CheckCircle2, Calendar } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import Button from '../ui/Button';
@@ -53,12 +54,50 @@ export default function FormularioSuscripcion({ mascotas = [], onCerrar, onGuard
   const [fechaInicio, setFechaInicio] = useState(defaultFechaInicio());
   const [fechaFin, setFechaFin] = useState(defaultFechaFin());
   const [errorFecha, setErrorFecha] = useState('');
+  const [ocupadas, setOcupadas] = useState([]);
   const [cargando, setCargando] = useState(false);
   const [cargandoCuidadores, setCargandoCuidadores] = useState(true);
   const navigate = useNavigate();
   const { usuario } = useAuth();
   
   const etiquetaOtraParte = 'cuidador';
+
+  useEffect(() => {
+    if (!cuidadorSel) { setOcupadas([]); return; }
+    let cancelado = false;
+    const params = new URLSearchParams({ cuidador_id: String(cuidadorSel) });
+    if (mascotaSel) params.set('mascota_id', String(mascotaSel));
+    api.get(`/suscripciones/ocupadas?${params.toString()}`)
+      .then(res => { if (!cancelado) setOcupadas(res.data || []); })
+      .catch(() => { if (!cancelado) setOcupadas([]); });
+    return () => { cancelado = true; };
+  }, [cuidadorSel, mascotaSel]);
+
+  const traslapeDetectado = useMemo(() => {
+    const ini = new Date(fechaInicio);
+    const fin = new Date(fechaFin);
+    if (Number.isNaN(ini.getTime()) || Number.isNaN(fin.getTime()) || fin <= ini) return null;
+    return ocupadas.find(slot => {
+      const sIni = new Date(slot.fecha_inicio);
+      const sFin = new Date(slot.fecha_fin);
+      return ini < sFin && fin > sIni;
+    }) || null;
+  }, [fechaInicio, fechaFin, ocupadas]);
+
+  const seleccionarDiaCalendario = (diaIso, modo = 'inicio') => {
+    const horaIni = (fechaInicio && fechaInicio.includes('T')) ? fechaInicio.split('T')[1] : '10:00';
+    const horaFin = (fechaFin && fechaFin.includes('T')) ? fechaFin.split('T')[1] : '11:00';
+    if (modo === 'fin') {
+      setFechaFin(`${diaIso}T${horaFin}`);
+    } else {
+      const nuevaInicio = `${diaIso}T${horaIni}`;
+      setFechaInicio(nuevaInicio);
+      if (!fechaFin || new Date(`${diaIso}T${horaFin}`) <= new Date(nuevaInicio)) {
+        setFechaFin(`${diaIso}T${horaFin}`);
+      }
+    }
+    setErrorFecha('');
+  };
 
   useEffect(() => {
     const cargarCuidadores = async () => {
@@ -110,7 +149,15 @@ export default function FormularioSuscripcion({ mascotas = [], onCerrar, onGuard
       setErrorFecha('Por favor completa ambas fechas.');
       return false;
     }
-    if (Number.isNaN(ini.getTime()) || Number.isNaN(fin.getTime()) || fin <= ini) {
+    if (Number.isNaN(ini.getTime()) || Number.isNaN(fin.getTime())) {
+      setErrorFecha('Por favor ingresa fechas válidas.');
+      return false;
+    }
+    if (ini <= new Date()) {
+      setErrorFecha('La fecha y hora de inicio deben ser futuras.');
+      return false;
+    }
+    if (fin <= ini) {
       setErrorFecha('La fecha de fin debe ser posterior a la de inicio.');
       return false;
     }
@@ -143,8 +190,12 @@ export default function FormularioSuscripcion({ mascotas = [], onCerrar, onGuard
     } catch (error) {
       console.error('Error al crear suscripción', error);
       const detalle = error.response?.data?.detail;
-      if (error.response?.status === 409) { setCotizacion(null); setErrorCotizacion('El precio cambió. Volvé al paso anterior y revisá la cotización.'); }
-      else setErrorSolicitud(typeof detalle === 'string' ? detalle : 'No se pudo crear la solicitud. Revisá la conexión e intentá de nuevo.');
+      if (error.response?.status === 409 && typeof detalle === 'string' && detalle.toLowerCase().includes('precio')) {
+        setCotizacion(null);
+        setErrorCotizacion('El precio cambió. Volvé al paso anterior y revisá la cotización.');
+      } else {
+        setErrorSolicitud(typeof detalle === 'string' ? detalle : 'No se pudo crear la solicitud. Revisá la conexión e intentá de nuevo.');
+      }
     } finally {
       setCargando(false);
     }
@@ -154,7 +205,7 @@ export default function FormularioSuscripcion({ mascotas = [], onCerrar, onGuard
     if (step === 1) return cuidadorSel !== '';
     if (step === 2) return serviciosDisponibles.some(s => s.id === servicioSel);
     if (step === 3) return mascotaSel !== '';
-    if (step === 4) return !!fechaInicio && !!fechaFin && !errorFecha;
+    if (step === 4) return !!fechaInicio && !!fechaFin && !errorFecha && !traslapeDetectado;
     return true;
   };
 
@@ -316,6 +367,13 @@ export default function FormularioSuscripcion({ mascotas = [], onCerrar, onGuard
               </div>
 
               <div className="flex flex-col gap-4">
+                <CalendarioDisponibilidad
+                  ocupadas={ocupadas}
+                  fechaInicio={fechaInicio}
+                  fechaFin={fechaFin}
+                  onSeleccionarDia={seleccionarDiaCalendario}
+                />
+
                 {/* Fecha de Inicio */}
                 <div className="flex flex-col gap-2">
                   <label className="text-xs font-semibold uppercase tracking-wider text-[var(--color-luna-300)]">
@@ -353,6 +411,12 @@ export default function FormularioSuscripcion({ mascotas = [], onCerrar, onGuard
                                [color-scheme:dark]"
                   />
                 </div>
+
+                {traslapeDetectado && (
+                  <div className="p-3 rounded-xl bg-amber-500/15 border border-amber-400/30 text-amber-200 text-xs font-medium">
+                    ⚠️ Ese horario choca con una reserva existente ({new Date(traslapeDetectado.fecha_inicio).toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' })} – {new Date(traslapeDetectado.fecha_fin).toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' })}). Elegí otro horario.
+                  </div>
+                )}
 
                 {errorFecha && (
                   <p className="text-red-400 text-xs bg-red-500/10 border border-red-500/20 rounded-lg px-4 py-2">

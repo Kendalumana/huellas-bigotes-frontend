@@ -9,6 +9,9 @@
     "preview": "vite preview"
   },
   "dependencies": {
+    "@capacitor/android": "^9.1.1",
+    "@capacitor/core": "^9.1.1",
+    "@capacitor/local-notifications": "^9.0.0",
     "@hookform/resolvers": "^5.4.0",
     "@ionic/react": "^9.0.11",
     "axios": "^1.16.1",
@@ -20,6 +23,7 @@
     "zod": "^4.4.3"
   },
   "devDependencies": {
+    "@capacitor/cli": "^9.1.1",
     "@tailwindcss/vite": "^4.0.0",
     "@vitejs/plugin-react": "^4.2.0",
     "tailwindcss": "^4.0.0",

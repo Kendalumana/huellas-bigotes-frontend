@@ -47,7 +47,7 @@ export default function ServiciosCuidador() {
       <span>{nombre}{!catalogo.some(t => t.servicio === nombre && t.activo) && ' (no disponible actualmente)'}</span>
       <button disabled={guardando} onClick={() => { setSeleccionados(actuales => actuales.filter(s => s !== nombre)); setMensaje(''); }} className="text-red-300 underline">Quitar</button>
     </li>)}</ul> : <p className="text-sm text-white/60">Todavía no seleccionaste servicios.</p>}
-    {!disponibles.length && <p className="text-xs text-white/50">No hay más servicios habilitados para agregar.</p>}
+    {catalogo.length > 0 && !disponibles.length && <p className="text-xs text-white/50">No hay más servicios habilitados para agregar.</p>}
     {mensaje && <p role="status" className="text-sm text-[var(--color-luna-300)]">{mensaje}</p>}
     <button disabled={guardando} onClick={guardar} className="rounded-lg bg-[var(--color-luna-300)] px-4 py-2 font-bold text-[var(--color-luna-900)] disabled:opacity-50">{guardando ? 'Guardando...' : 'Guardar servicios'}</button>
   </section>;

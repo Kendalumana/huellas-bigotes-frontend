@@ -1,10 +1,11 @@
 import { nombreServicio } from '../componentes/suscripciones/nombreServicio';
 import AdministrarTarifas from '../componentes/suscripciones/AdministrarTarifas';
 import React, { useState, useEffect } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../contextos/AuthContext';
 import api from '../servicios/api';
 
-const TABS = ['solicitudes', 'actividad', 'usuarios', 'tarifas', 'ganancias'];
+const TABS = ['solicitudes', 'actividad', 'mensajes', 'usuarios', 'tarifas', 'ganancias'];
 
 const ESTADO_COLOR = {
   pendiente: 'text-yellow-400',
@@ -16,13 +17,16 @@ const ESTADO_COLOR = {
 
 export default function AdminDashboard() {
   const { usuario, logout } = useAuth();
+  const navigate = useNavigate();
   const [tabActiva, setTabActiva] = useState('solicitudes');
 
   const [solicitudes, setSolicitudes] = useState([]);
   const [usuarios, setUsuarios] = useState([]);
   const [cargando, setCargando] = useState(true);
   const [errorCarga, setErrorCarga] = useState('');
-  const solicitudesActivas = solicitudes.filter(s => (s.estado || s.Estado) === 'activa');
+  const [usuarioAEliminar, setUsuarioAEliminar] = useState(null);
+  const [eliminando, setEliminando] = useState(false);
+  const solicitudesActivas = solicitudes.filter(s => (s.estado || s.Estado || '').toLowerCase() === 'activa');
 
   useEffect(() => { fetchData(); }, []);
 
@@ -39,8 +43,10 @@ export default function AdminDashboard() {
 
       // Solicitudes ordenadas: pendiente primero
       setSolicitudes([...susc].sort((a, b) => {
-        if (a.Estado === 'pendiente' && b.Estado !== 'pendiente') return -1;
-        if (a.Estado !== 'pendiente' && b.Estado === 'pendiente') return 1;
+        const ea = (a.estado || a.Estado || '').toLowerCase();
+        const eb = (b.estado || b.Estado || '').toLowerCase();
+        if (ea === 'pendiente' && eb !== 'pendiente') return -1;
+        if (ea !== 'pendiente' && eb === 'pendiente') return 1;
         return 0;
       }));
 
@@ -63,14 +69,18 @@ export default function AdminDashboard() {
     }
   };
 
-  const eliminarUsuario = async (id) => {
-    if (!window.confirm('¿Eliminar a este usuario? Solo se puede eliminar si no tiene mascotas, solicitudes ni mensajes asociados.')) return;
+  const confirmarEliminarUsuario = async () => {
+    if (!usuarioAEliminar) return;
+    setEliminando(true);
     try {
-      await api.delete(`/personas/${id}`);
+      await api.delete(`/personas/${usuarioAEliminar.id}`);
+      setUsuarioAEliminar(null);
       fetchData();
     } catch (error) {
       const detalle = error.response?.data?.detail;
       alert(typeof detalle === 'string' ? detalle : 'No se pudo eliminar el usuario.');
+    } finally {
+      setEliminando(false);
     }
   };
 
@@ -140,43 +150,54 @@ export default function AdminDashboard() {
                 <h2 className="text-lg font-bold text-[var(--color-luna-100)]">
                   Solicitudes de Cuidado
                   <span className="ml-2 text-xs bg-yellow-400/20 text-yellow-300 px-2 py-0.5 rounded-full">
-                    {solicitudes.filter(s => s.Estado === 'pendiente').length} pendientes
+                    {solicitudes.filter(s => (s.estado || s.Estado || '').toLowerCase() === 'pendiente').length} pendientes
                   </span>
                 </h2>
 
                 <p className="text-xs text-[var(--color-luna-300)]">Las solicitudes se conservan para proteger el historial y los mensajes.</p>
                 {solicitudes.length === 0 ? (
                   <EmptyState emoji="📭" msg="No hay solicitudes aún." />
-                ) : solicitudes.map(sol => (
-                  <div key={sol.Id} className="bg-[var(--color-luna-800)] rounded-2xl border border-white/10 p-4 flex flex-col gap-3">
+                ) : solicitudes.map(sol => {
+                  const solId = sol.id ?? sol.Id;
+                  const solEstado = (sol.estado || sol.Estado || '').toLowerCase();
+                  return (
+                  <div key={solId} className="bg-[var(--color-luna-800)] rounded-2xl border border-white/10 p-4 flex flex-col gap-3">
                     <div className="flex justify-between items-start">
                       <div>
                         <p className="font-bold text-[var(--color-sol-300)]">
-                          {nombreServicio(sol)} — Mascota #{sol.mascota_id}
+                          {nombreServicio(sol)} — {sol.nombre_mascota || `Mascota #${sol.mascota_id}`}
                         </p>
                         <p className="text-xs text-[var(--color-luna-300)] mt-0.5">
-                          Dueño #{sol.DuenoId} &nbsp;|&nbsp;
+                          {sol.nombre_dueno || `Dueño #${sol.dueno_id ?? sol.DuenoId}`} ↔ {sol.nombre_cuidador || `Cuidador #${sol.cuidador_id}`} &nbsp;|&nbsp;
                           {new Date(sol.fecha_inicio).toLocaleDateString()} → {new Date(sol.fecha_fin).toLocaleDateString()}
                         </p>
                         {sol.notas && (
                           <p className="text-xs text-[var(--color-luna-400)] italic mt-1">"{sol.notas}"</p>
                         )}
                       </div>
-                      <span className={`text-xs font-bold uppercase px-2 py-0.5 rounded-full bg-white/5 ${ESTADO_COLOR[sol.Estado] || 'text-white'}`}>
-                        {sol.Estado}
+                      <span className={`text-xs font-bold uppercase px-2 py-0.5 rounded-full bg-white/5 ${ESTADO_COLOR[solEstado] || 'text-white'}`}>
+                        {solEstado}
                       </span>
                     </div>
 
                     <div className="flex gap-2 flex-wrap">
-                      {sol.Estado === 'pendiente' && (
+                      {solEstado === 'pendiente' && (
                         <>
-                          <ActionBtn color="green" onClick={() => cambiarEstado(sol.Id, 'activa')}>✓ Aceptar</ActionBtn>
-                          <ActionBtn color="red"   onClick={() => cambiarEstado(sol.Id, 'rechazada')}>✗ Rechazar</ActionBtn>
+                          <ActionBtn color="green" onClick={() => cambiarEstado(solId, 'activa')}>✓ Aceptar</ActionBtn>
+                          <ActionBtn color="red"   onClick={() => cambiarEstado(solId, 'rechazada')}>✗ Rechazar</ActionBtn>
                         </>
                       )}
+                      {solEstado === 'activa' && (
+                        <>
+                          <ActionBtn color="green" onClick={() => cambiarEstado(solId, 'completada')}>✓ Completar</ActionBtn>
+                          <ActionBtn color="red"   onClick={() => cambiarEstado(solId, 'cancelada')}>✗ Cancelar</ActionBtn>
+                        </>
+                      )}
+                      <ActionBtn color="blue" onClick={() => navigate(`/chat/${solId}`)}>💬 Chat</ActionBtn>
                     </div>
                   </div>
-                ))}
+                  );
+                })}
               </div>
             )}
 
@@ -193,21 +214,64 @@ export default function AdminDashboard() {
                 <p className="text-xs text-[var(--color-luna-300)]">Las conversaciones son privadas entre el dueño y el cuidador.</p>
                 {solicitudesActivas.length === 0 ? (
                   <EmptyState emoji="💬" msg="No hay solicitudes activas aún." />
-                ) : solicitudesActivas.map(sol => (
+                ) : solicitudesActivas.map(sol => {
+                  const solId = sol.id ?? sol.Id;
+                  return (
                   <div
-                    key={sol.id ?? sol.Id}
-                    className="w-full flex items-center gap-4 bg-[var(--color-luna-800)] p-4 rounded-2xl border border-white/10 text-left"
+                    key={solId}
+                    className="w-full flex flex-col gap-3 bg-[var(--color-luna-800)] p-4 rounded-2xl border border-white/10 text-left"
                   >
-                    <div className="w-12 h-12 rounded-full bg-[var(--color-sol-500)]/20 flex items-center justify-center text-xl shrink-0">
-                      🐾
+                    <div className="flex items-center gap-4">
+                      <div className="w-12 h-12 rounded-full bg-[var(--color-sol-500)]/20 flex items-center justify-center text-xl shrink-0">
+                        🐾
+                      </div>
+                      <div className="flex-1 overflow-hidden">
+                        <p className="font-bold text-[var(--color-luna-100)] truncate">{nombreServicio(sol)} - {sol.nombre_mascota || `Mascota #${sol.mascota_id}`}</p>
+                        <p className="text-xs text-[var(--color-luna-300)] truncate">{sol.nombre_dueno || `Dueño #${sol.dueno_id ?? sol.DuenoId}`} · {sol.nombre_cuidador || `Cuidador #${sol.cuidador_id}`}</p>
+                      </div>
+                      <span className="text-xs text-[var(--color-luna-400)] shrink-0">{sol.fecha_inicio ? new Date(sol.fecha_inicio).toLocaleDateString([], { month: 'short', day: 'numeric' }) : ''}</span>
                     </div>
-                    <div className="flex-1 overflow-hidden">
-                      <p className="font-bold text-[var(--color-luna-100)] truncate">{nombreServicio(sol)} - Mascota #{sol.mascota_id}</p>
-                      <p className="text-xs text-[var(--color-luna-300)] truncate">Dueño #{sol.dueno_id ?? sol.DuenoId}</p>
+                    <div className="flex gap-2 flex-wrap">
+                      <ActionBtn color="blue" onClick={() => navigate(`/chat/${solId}`)}>💬 Abrir Chat</ActionBtn>
+                      <ActionBtn color="green" onClick={() => cambiarEstado(solId, 'completada')}>✓ Completar</ActionBtn>
+                      <ActionBtn color="red" onClick={() => cambiarEstado(solId, 'cancelada')}>✗ Cancelar</ActionBtn>
                     </div>
-                    <span className="text-xs text-[var(--color-luna-400)] shrink-0">{sol.fecha_inicio ? new Date(sol.fecha_inicio).toLocaleDateString([], { month: 'short', day: 'numeric' }) : ''}</span>
                   </div>
-                ))}
+                  );
+                })}
+              </div>
+            )}
+
+            {/* ── MENSAJES / CHATS ── */}
+            {tabActiva === 'mensajes' && (
+              <div className="space-y-4">
+                <h2 className="text-lg font-bold text-[var(--color-luna-100)]">
+                  Chats de Solicitudes
+                  <span className="ml-2 text-xs bg-white/10 text-[var(--color-luna-300)] px-2 py-0.5 rounded-full">
+                    {solicitudes.length} hilos
+                  </span>
+                </h2>
+                {solicitudes.length === 0 ? (
+                  <EmptyState emoji="💬" msg="No hay conversaciones disponibles aún." />
+                ) : solicitudes.map(sol => {
+                  const solId = sol.id ?? sol.Id;
+                  return (
+                    <button
+                      key={solId}
+                      onClick={() => navigate(`/chat/${solId}`)}
+                      className="w-full flex items-center gap-4 bg-[var(--color-luna-800)] hover:bg-[var(--color-luna-700)] p-4 rounded-2xl border border-white/10 text-left transition-colors"
+                    >
+                      <div className="w-12 h-12 rounded-full bg-[var(--color-luna-600)] flex items-center justify-center text-xl shrink-0">
+                        💬
+                      </div>
+                      <div className="flex-1 overflow-hidden">
+                        <p className="font-bold text-[var(--color-luna-100)] truncate">{nombreServicio(sol)} · {sol.nombre_mascota || `Mascota #${sol.mascota_id}`}</p>
+                        <p className="text-xs text-[var(--color-luna-300)] truncate">{sol.nombre_dueno || `Dueño #${sol.dueno_id ?? sol.DuenoId}`} ↔ {sol.nombre_cuidador || `Cuidador #${sol.cuidador_id}`} · {sol.estado}</p>
+                      </div>
+                      <span className="text-xs font-semibold text-[var(--color-luna-300)] shrink-0">Abrir →</span>
+                    </button>
+                  );
+                })}
               </div>
             )}
 
@@ -253,7 +317,7 @@ export default function AdminDashboard() {
                     )}
                     {usuario?.rol === 'Admin' && u.id !== usuario.id && (
                       <button
-                        onClick={() => eliminarUsuario(u.id)}
+                        onClick={() => setUsuarioAEliminar(u)}
                         className="min-h-11 px-3 py-1.5 bg-red-500/20 text-red-400 hover:bg-red-500 hover:text-white rounded-lg font-bold text-sm transition-colors"
                       >
                         Eliminar
@@ -278,6 +342,36 @@ export default function AdminDashboard() {
           </>
         )}
       </main>
+
+      {usuarioAEliminar && (
+        <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="w-full max-w-sm bg-[var(--color-luna-800)] border border-white/15 rounded-3xl p-6 space-y-4 shadow-2xl">
+            <h3 className="text-lg font-bold text-white">¿Eliminar usuario?</h3>
+            <p className="text-sm text-[var(--color-luna-200)]">
+              Vas a eliminar a <strong>{usuarioAEliminar.nombre_usuario || usuarioAEliminar.NombreUsuario}</strong>.
+              Se borrarán también sus mascotas, solicitudes y mensajes asociados.
+            </p>
+            <div className="flex gap-3 justify-end pt-2">
+              <button
+                type="button"
+                disabled={eliminando}
+                onClick={() => setUsuarioAEliminar(null)}
+                className="px-4 py-2 rounded-xl bg-white/10 text-white/80 font-semibold text-sm hover:bg-white/20 disabled:opacity-50"
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                disabled={eliminando}
+                onClick={confirmarEliminarUsuario}
+                className="px-4 py-2 rounded-xl bg-red-500 text-white font-bold text-sm hover:bg-red-600 disabled:opacity-50"
+              >
+                {eliminando ? 'Eliminando...' : 'Sí, eliminar'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
@@ -296,6 +390,7 @@ function EmptyState({ emoji, msg }) {
 const BTN_STYLES = {
   green: 'bg-green-500/20 text-green-400 hover:bg-green-500 hover:text-white',
   red:   'bg-red-500/20 text-red-400 hover:bg-red-500 hover:text-white',
+  blue:  'bg-[var(--color-luna-300)]/20 text-[var(--color-luna-200)] hover:bg-[var(--color-luna-300)] hover:text-[var(--color-luna-900)]',
   teal:  'bg-[var(--color-sol-500)]/20 text-[var(--color-sol-400)] hover:bg-[var(--color-sol-500)] hover:text-[var(--color-luna-900)]',
   gray:  'bg-white/10 text-[var(--color-luna-300)] hover:bg-white/20 hover:text-white',
 };

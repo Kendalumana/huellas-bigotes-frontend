@@ -1,5 +1,7 @@
 import { socketUrl } from '../servicios/conexion.js';
 import React, { createContext, useContext, useEffect, useState } from 'react';
+import { Capacitor } from '@capacitor/core';
+import { LocalNotifications } from '@capacitor/local-notifications';
 import { useAuth } from './AuthContext'; // Traemos la mochila de la sesión
 
 // 1. Creamos la nueva mochila para las notificaciones
@@ -17,6 +19,10 @@ export function NotificationProvider({ children }) {
     const personaId = usuario.id || usuario.Id;
     if (!personaId) return;
 
+    if (Capacitor.isNativePlatform()) {
+      LocalNotifications.requestPermissions().catch(() => {});
+    }
+
     let ws;
     let temporizador;
     let activo = true;
@@ -28,6 +34,16 @@ export function NotificationProvider({ children }) {
         try {
           const data = JSON.parse(event.data);
           setNotificaciones(actuales => [...actuales, data]);
+          if (Capacitor.isNativePlatform()) {
+            LocalNotifications.schedule({
+              notifications: [{
+                id: Math.floor(Date.now() % 2147483647),
+                title: 'Huellas y Bigotes 🐾',
+                body: data.mensaje || 'Tienes una nueva notificación.',
+                schedule: { at: new Date(Date.now() + 100) },
+              }],
+            }).catch(() => {});
+          }
         } catch {
           console.error('Notificación inválida');
         }

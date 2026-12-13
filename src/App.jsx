@@ -66,7 +66,8 @@ function RutaProtegida({ children, soloAdmin = false }) {
   if (!token) return <Navigate to="/login" replace />;
   if (soloAdmin && !usuario) return <SplashScreen />;
   if (soloAdmin && (usuario.rol || usuario.Rol || '').toLowerCase() !== 'admin') {
-    return <Navigate to="/mis-mascotas" replace />;
+    const rol = (usuario.rol || usuario.Rol || '').toLowerCase();
+    return <Navigate to={rol === 'cuidador' ? '/suscripciones' : '/mis-mascotas'} replace />;
   }
   return children;
 }
@@ -77,10 +78,11 @@ function RutaPublica({ children }) {
   if (cargandoAuth) return <SplashScreen />;
   if (errorAuth) return <ErrorConexion mensaje={errorAuth} reintentar={reintentarAuth} salir={logout} />;
   if (token) {
-    if (usuario?.rol?.toLowerCase() === 'admin' || usuario?.Rol?.toLowerCase() === 'admin') {
+    const rol = (usuario?.rol || usuario?.Rol || '').toLowerCase();
+    if (rol === 'admin') {
       return <Navigate to="/admin" replace />;
     }
-    return <Navigate to="/mis-mascotas" replace />;
+    return <Navigate to={rol === 'cuidador' ? '/suscripciones' : '/mis-mascotas'} replace />;
   }
   return children;
 }

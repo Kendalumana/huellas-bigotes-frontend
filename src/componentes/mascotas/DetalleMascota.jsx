@@ -39,17 +39,17 @@ export default function DetalleMascota({ mascota, onClose, onEditar, onEliminar,
   if (!mascota) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex flex-col bg-[var(--color-luna-900)] animate-in fade-in slide-in-from-bottom-10 duration-300">
+    <div className="fixed inset-0 z-50 flex flex-col bg-[var(--color-luna-900)] overflow-y-auto animate-in fade-in slide-in-from-bottom-10 duration-300">
       {/* Botón Cerrar Flotante */}
       <button 
         onClick={onClose}
-        className="absolute top-6 right-6 z-10 p-2 rounded-full bg-black/30 backdrop-blur-md text-white hover:bg-black/50 transition"
+        className="fixed top-6 right-6 z-20 p-2 rounded-full bg-black/40 backdrop-blur-md text-white hover:bg-black/60 transition"
       >
         <X size={24} />
       </button>
 
       {/* Hero Image */}
-      <div className="w-full h-[50vh] relative">
+      <div className="w-full h-[38vh] shrink-0 relative">
         {mascota.UrlImagen ? (
           <FotoMascota
             mascotaId={mascota.id ?? mascota.Id}
@@ -64,7 +64,7 @@ export default function DetalleMascota({ mascota, onClose, onEditar, onEliminar,
       </div>
 
       {/* Bottom Sheet Detail */}
-      <div className="flex-1 -mt-8 bg-[var(--color-luna-900)] rounded-t-3xl relative p-6 flex flex-col gap-6 overflow-y-auto">
+      <div className="flex-1 -mt-8 bg-[var(--color-luna-900)] rounded-t-3xl relative p-6 pb-24 flex flex-col gap-6">
         
         {/* Header: Nombre y Acciones */}
         <div className="flex justify-between items-center">

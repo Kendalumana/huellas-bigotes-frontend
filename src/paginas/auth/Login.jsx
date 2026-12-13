@@ -35,13 +35,15 @@ export default function Login() {
     }
 
     setCargando(true);
-    const res = await login(credenciales.username, credenciales.password);
+    const res = await login(credenciales.username.trim(), credenciales.password);
     setCargando(false);
 
     if (res.exito) {
       const rol = (res.usuario?.Rol || res.usuario?.rol || '').toLowerCase();
       if (rol === 'admin') {
         navigate('/admin');
+      } else if (rol === 'cuidador') {
+        navigate('/suscripciones');
       } else {
         navigate('/mis-mascotas');
       }

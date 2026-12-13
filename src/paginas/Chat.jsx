@@ -5,6 +5,7 @@ import { useParams, useNavigate } from 'react-router-dom';
 import { ChevronLeft, Send, Image as ImageIcon, MoreVertical, Check, CheckCheck } from 'lucide-react';
 import api from '../servicios/api';
 import { useAuth } from '../contextos/AuthContext';
+import ModalPerfilPersona from '../componentes/ui/ModalPerfilPersona';
 
 function ImagenChat({ id }) {
   const [url, setUrl] = useState('');

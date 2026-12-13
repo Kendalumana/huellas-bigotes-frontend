@@ -25,6 +25,7 @@ const registroSchema = z.object({
     .transform(val => val.replace(/[^0-9]/g, ''))
     .refine(val => val.length === 8, 'Teléfono debe tener exactamente 8 dígitos'),
   direccion: z.string().trim().min(10, 'Por favor ingresa una dirección más detallada (mínimo 10 caracteres)'),
+  consentimiento: z.literal(true, { errorMap: () => ({ message: 'Debes aceptar el aviso de privacidad y seguridad para continuar.' }) }),
 });
 
 export default function Registro() {
@@ -195,7 +196,24 @@ export default function Registro() {
         <form onSubmit={handleSubmit(finalizar)}>
           {step === 1 && renderPaso1()}
           {step === 2 && renderPaso2()}
-          {step === 3 && renderPaso3()}
+          {step === 3 && (
+            <>
+              <label className="mb-4 flex items-start gap-3 rounded-2xl bg-white/5 border border-white/10 p-3.5 text-xs text-white/80 cursor-pointer">
+                <input
+                  type="checkbox"
+                  {...register('consentimiento')}
+                  className="mt-0.5 h-4 w-4 accent-[var(--color-luna-300)] shrink-0"
+                />
+                <span>
+                  Acepto los términos de uso y privacidad de Huellas y Bigotes, y entiendo que administración puede supervisar conversaciones ante reportes de seguridad.
+                </span>
+              </label>
+              {errors.consentimiento && (
+                <p className="text-xs text-red-400 mb-3 -mt-2 pl-1">{errors.consentimiento.message}</p>
+              )}
+              {renderPaso3()}
+            </>
+          )}
         </form>
 
       </div>

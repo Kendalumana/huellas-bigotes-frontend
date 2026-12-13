@@ -94,7 +94,7 @@ export default function AdminDashboard() {
   };
 
   return (
-    <div className="min-h-screen bg-[var(--color-luna-900)] text-white flex flex-col">
+    <div className="min-h-[100dvh] bg-[var(--color-luna-900)] text-white flex flex-col overflow-y-auto pb-24">
 
       {/* Header */}
       <header className="sticky top-0 z-40 bg-[var(--color-luna-900)]/90 backdrop-blur-xl border-b border-white/10 px-6 pt-10 pb-4">

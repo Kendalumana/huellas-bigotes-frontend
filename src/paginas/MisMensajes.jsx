@@ -4,6 +4,7 @@ import { MessageCircle } from 'lucide-react';
 import api from '../servicios/api';
 import { useAuth } from '../contextos/AuthContext';
 import { nombreServicio } from '../componentes/suscripciones/nombreServicio';
+import { fotoUrl } from '../servicios/conexion.js';
 
 export default function MisMensajes() {
   const navigate = useNavigate();
@@ -35,6 +36,9 @@ export default function MisMensajes() {
           const sOtraPersona = soyDueno 
             ? (s.NombreCuidador || s.nombre_cuidador || 'Cuidador') 
             : (s.NombreDueno || s.nombre_dueno || 'Dueño');
+          const sFoto = soyDueno
+            ? (s.FotoCuidador || s.foto_cuidador || '')
+            : (s.FotoDueno || s.foto_dueno || '');
 
           const sUltimo = s.UltimoMensaje || s.ultimo_mensaje || (estado === 'pendiente' ? 'Pendiente de aprobación...' : 'Sin mensajes aún');
           const sFecha = s.FechaInicio || s.fecha_inicio || '';
@@ -51,6 +55,7 @@ export default function MisMensajes() {
           return {
             id: sId,
             cuidador: sOtraPersona,
+            foto: sFoto,
             servicio: `${sServicio} · ${sMascota}`,
             estado,
             esCuidador: (s.cuidador_id ?? s.CuidadorId) === usuario?.id,
@@ -132,8 +137,12 @@ export default function MisMensajes() {
               onClick={() => navigate(`/chat/${chat.id}`)}
               className="w-full flex items-center gap-4 bg-white/5 p-4 rounded-3xl border border-white/10 hover:bg-white/10 transition text-left relative overflow-hidden cursor-pointer"
             >
-              <div className="w-14 h-14 rounded-full bg-[var(--color-luna-500)] flex items-center justify-center text-lg font-bold shrink-0">
-                {chat.cuidador.charAt(0)}
+              <div className="w-14 h-14 rounded-full bg-[var(--color-luna-500)] flex items-center justify-center text-lg font-bold shrink-0 overflow-hidden">
+                {chat.foto ? (
+                  <img src={fotoUrl(chat.foto)} alt={chat.cuidador} className="w-full h-full object-cover" />
+                ) : (
+                  chat.cuidador.charAt(0)
+                )}
               </div>
               <div className="flex-1 flex flex-col overflow-hidden">
                 <div className="flex justify-between items-start mb-1">

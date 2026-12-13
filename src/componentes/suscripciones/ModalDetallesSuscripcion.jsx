@@ -63,7 +63,7 @@ export default function ModalDetallesSuscripcion({ suscripcionId, onCerrar, onIr
     return new Date(iso).toLocaleString('es-ES', { dateStyle: 'medium', timeStyle: 'short' });
   };
 
-  const estadoKey = (datos?.suscripcion?.Estado || 'pendiente').toLowerCase();
+  const estadoKey = (datos?.suscripcion?.estado || datos?.suscripcion?.Estado || 'pendiente').toLowerCase();
   const cfg = CFG_ESTADO[estadoKey] || CFG_ESTADO.pendiente;
 
   return (

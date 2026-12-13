@@ -1,5 +1,6 @@
 import { nombreServicio } from '../componentes/suscripciones/nombreServicio';
 import AdministrarTarifas from '../componentes/suscripciones/AdministrarTarifas';
+import ModalPerfilPersona from '../componentes/ui/ModalPerfilPersona';
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../contextos/AuthContext';
@@ -25,6 +26,7 @@ export default function AdminDashboard() {
   const [cargando, setCargando] = useState(true);
   const [errorCarga, setErrorCarga] = useState('');
   const [usuarioAEliminar, setUsuarioAEliminar] = useState(null);
+  const [usuarioDetalle, setUsuarioDetalle] = useState(null);
   const [eliminando, setEliminando] = useState(false);
   const solicitudesActivas = solicitudes.filter(s => (s.estado || s.Estado || '').toLowerCase() === 'activa');
 
@@ -289,7 +291,11 @@ export default function AdminDashboard() {
                   <EmptyState emoji="👥" msg="No hay usuarios registrados." />
                 ) : usuarios.map(u => (
                   <div key={u.id} className="bg-[var(--color-luna-800)] rounded-2xl border border-white/10 p-4 grid grid-cols-2 sm:grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-3">
-                    <div className="col-span-2 sm:col-span-1 min-w-0 flex items-center gap-3">
+                    <button
+                      type="button"
+                      onClick={() => setUsuarioDetalle(u)}
+                      className="col-span-2 sm:col-span-1 min-w-0 flex items-center gap-3 text-left hover:opacity-90 transition cursor-pointer"
+                    >
                       <div className="w-10 h-10 rounded-full bg-[var(--color-luna-600)] flex items-center justify-center text-lg shrink-0">
                         {(u.NombreCompleto || u.PrimerNombre || u.nombre_usuario || u.NombreUsuario || '?').charAt(0)}
                       </div>
@@ -305,7 +311,7 @@ export default function AdminDashboard() {
                           &nbsp;·&nbsp; <span className="break-all">{u.correo_electronico}</span>
                         </p>
                       </div>
-                    </div>
+                    </button>
                     {usuario?.rol === 'Admin' && u.id !== usuario.id && (
                       <select aria-label={`Rol de ${u.nombre_usuario}`} value={u.rol}
                         className="min-w-0 min-h-11 rounded-lg bg-[var(--color-luna-800)]"
@@ -342,6 +348,10 @@ export default function AdminDashboard() {
           </>
         )}
       </main>
+
+      {usuarioDetalle && (
+        <ModalPerfilPersona persona={usuarioDetalle} onCerrar={() => setUsuarioDetalle(null)} />
+      )}
 
       {usuarioAEliminar && (
         <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">

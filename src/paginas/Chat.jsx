@@ -303,15 +303,24 @@ export default function Chat() {
 
       {/* ── Área de Mensajes ─────────────────────────────────────────────── */}
       <main className="min-h-0 flex-1 overflow-y-auto p-4 flex flex-col gap-3">
-
-        {suscripcion?.Estado === 'pendiente' && (
-          <div className="bg-yellow-100/10 border-l-4 border-yellow-500 text-yellow-200 p-4 mb-2 rounded shadow text-sm">
-            <p className="font-bold mb-1">Servicio Pendiente de Aprobación</p>
-            <p className="text-yellow-100/70">
-              Ya puedes usar el chat para afinar detalles, pero el servicio aún debe ser aceptado oficialmente.
-            </p>
-          </div>
-        )}
+        {(() => {
+          const estadoSusc = (suscripcion?.estado || suscripcion?.Estado || '').toLowerCase();
+          if (estadoSusc && !['activa', 'aprobado'].includes(estadoSusc)) {
+            return (
+              <div className="bg-amber-500/10 border-l-4 border-amber-400 text-amber-200 p-4 mb-2 rounded-xl text-sm">
+                <p className="font-bold mb-1">
+                  {estadoSusc === 'pendiente' ? 'Servicio pendiente de aprobación' : `Servicio ${estadoSusc}`}
+                </p>
+                <p className="text-amber-100/80">
+                  {estadoSusc === 'pendiente'
+                    ? 'El chat se habilitará para enviar mensajes cuando el cuidador acepte el servicio.'
+                    : 'No se pueden enviar nuevos mensajes en un servicio cerrado.'}
+                </p>
+              </div>
+            );
+          }
+          return null;
+        })()}
 
         {/* Aviso de seguridad */}
         <div className="text-center my-2">
@@ -360,21 +369,22 @@ export default function Chat() {
           <input ref={imagenRef} type="file" accept="image/jpeg,image/png,image/webp" className="hidden" onChange={enviarImagen} />
           <button
             type="button"
-            disabled={enviando}
+            disabled={enviando || !['activa', 'aprobado'].includes((suscripcion?.estado || suscripcion?.Estado || '').toLowerCase())}
             onClick={() => imagenRef.current?.click()}
             title="Enviar imagen"
             aria-label="Enviar imagen"
-            className="p-3 text-white/70 rounded-full disabled:opacity-50"
+            className="p-3 text-white/70 rounded-full disabled:opacity-30"
           >
             <ImageIcon size={20} />
           </button>
 
           <input
             type="text"
+            disabled={!['activa', 'aprobado'].includes((suscripcion?.estado || suscripcion?.Estado || '').toLowerCase())}
             value={nuevoMensaje}
             onChange={(e) => setNuevoMensaje(e.target.value)}
-            placeholder="Escribe un mensaje..."
-            className="flex-1 bg-transparent text-white px-2 py-3 focus:outline-none placeholder:text-white/30 text-sm"
+            placeholder={['activa', 'aprobado'].includes((suscripcion?.estado || suscripcion?.Estado || '').toLowerCase()) ? 'Escribe un mensaje...' : 'Chat disponible al aceptar el servicio'}
+            className="flex-1 bg-transparent text-white px-2 py-3 focus:outline-none placeholder:text-white/30 text-sm disabled:opacity-50"
           />
 
           <button

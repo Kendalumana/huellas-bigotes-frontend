@@ -1,5 +1,7 @@
-import React from 'react';
-import { BrowserRouter, Routes, Route, Navigate, Outlet } from 'react-router-dom';
+import React, { useEffect } from 'react';
+import { BrowserRouter, Routes, Route, Navigate, Outlet, useLocation, useNavigate } from 'react-router-dom';
+import { Capacitor } from '@capacitor/core';
+import { App as CapacitorApp } from '@capacitor/app';
 import { AuthProvider, useAuth } from './contextos/AuthContext';
 import { NotificationProvider } from './contextos/NotificationContext';
 
@@ -108,11 +110,34 @@ function RutaPublica({ children }) {
   return children;
 }
 
+function BackButtonHandler() {
+  const navigate = useNavigate();
+  const location = useLocation();
+
+  useEffect(() => {
+    if (!Capacitor.isNativePlatform()) return;
+    const listener = CapacitorApp.addListener('backButton', () => {
+      const raices = ['/login', '/registro', '/mis-mascotas', '/suscripciones', '/admin'];
+      if (raices.includes(location.pathname)) {
+        CapacitorApp.exitApp();
+      } else {
+        navigate(-1);
+      }
+    });
+    return () => {
+      listener.then(h => h.remove()).catch(() => {});
+    };
+  }, [location.pathname, navigate]);
+
+  return null;
+}
+
 export default function App() {
   return (
     <AuthProvider>
       <NotificationProvider>
         <BrowserRouter>
+          <BackButtonHandler />
           <Routes>
             {/* Rutas Públicas */}
             <Route path="/login" element={<RutaPublica><Login /></RutaPublica>} />

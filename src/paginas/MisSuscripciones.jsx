@@ -96,7 +96,11 @@ export default function MisSuscripciones() {
 
       {/* Feed */}
       <main className="p-5 max-w-lg mx-auto flex flex-col gap-5 mt-2">
-        {errorEstado && <p role="alert">{errorEstado}</p>}
+        {errorEstado && (
+          <div role="alert" className="rounded-2xl bg-red-500/20 border border-red-400/40 text-red-200 px-4 py-3 text-sm font-medium">
+            {errorEstado}
+          </div>
+        )}
         {cargando ? (
           <>
             <SkeletonSuscripcion />
